@@ -104,6 +104,20 @@ function connect() {
   socket.onclose = () => { $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false; setTimeout(connect, 1500); };
 }
 
+// Join URL shown under the QR: on a hosted deployment the page's own origin is
+// right; when the page is opened via localhost (laptop + TV setup) phones need
+// the LAN address the server reports.
+let lanBase = null;
+async function joinBase() {
+  const isLocal = /^(localhost|127\.)/.test(location.hostname);
+  if (!isLocal) return location.origin;
+  if (!lanBase) {
+    try { lanBase = (await (await fetch('/lan')).json()).url; }
+    catch { lanBase = location.origin; }
+  }
+  return lanBase;
+}
+
 function receive(m) {
   switch (m.type) {
     case 'lobby_state':
@@ -200,8 +214,10 @@ function render() {
   $('big-code').textContent = roomCode;
   const qrSrc = `/qr.png?room=${encodeURIComponent(roomCode)}`;
   if ($('qr').dataset.room !== roomCode) { $('qr').dataset.room = roomCode; $('qr').src = qrSrc; }
-  $('join-url').textContent = `${location.origin}/?room=${roomCode}`;
-  $('join-url').href = $('join-url').textContent;
+  joinBase().then(base => {
+    $('join-url').textContent = `${base}/?room=${roomCode}`;
+    $('join-url').href = $('join-url').textContent;
+  });
   const badge = $('screen-status');
   badge.textContent = screenConnected ? '⬤ screen connected' : '⬤ screen offline';
   badge.classList.toggle('off', !screenConnected);
