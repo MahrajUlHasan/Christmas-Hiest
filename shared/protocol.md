@@ -119,7 +119,7 @@ Unity does **not** stream positions to phones. Phones never render the map.
 
 | type | fields | meaning |
 |---|---|---|
-| `lobby_state` | `players:[{name,teamId,connected}]`, `teams:[Team]`, `phase`, `mapId`, `maps:[{id,name,desc,thumb}]`, `screenConnected:boolean`, `you:{name,teamId}` | Full lobby snapshot. Sent on `hello`, every roster/team/map change, and on `host_reset`. |
+| `lobby_state` | `players:[{name,teamId,connected}]`, `teams:[Team]`, `phase`, `mapId`, `maps:[{id,name,desc,thumb}]`, `screenConnected:boolean`, `you:{name,teamId}` | Full lobby snapshot. Sent on `hello`, every roster/team/map change, and on `host_reset`. **Also sent to the `game` socket** (with `you: null`) so the big screen can show the roster in its lobby. |
 | `team_update` | `teams:[Team]` | Team list changed (members included). |
 | relayed Unity messages | as above | `phase`, `timer`, `holder_change`, `player_state` (own only), `event`, `stats_update`, `game_over`, `game_state`. |
 | `error` | `code`, `msg` | Show `msg` as a toast. |

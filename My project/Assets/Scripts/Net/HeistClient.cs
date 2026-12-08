@@ -59,6 +59,7 @@ namespace Heist.Net
             mm.HolderChanged += OnHolder;
             mm.GameEvent += OnEvent;
             mm.GameOver += OnGameOver;
+            yield return ServerLauncher.EnsureRunning(serverUrl);
             yield return RoomSetup();
             Connect();
         }
@@ -164,6 +165,7 @@ namespace Heist.Net
                         if (mm.phase == "playing") SendGameState(null);
                     }
                     break;
+                case "lobby_state": ApplyTeams(Json.Arr(m, "teams")); LobbyUI.Instance?.SetRoster(Json.Arr(m, "players"), Json.Arr(m, "teams"), Json.Str(m, "mapId")); break;
                 case "match_start": StartCoroutine(StartMatch(m)); break;
                 case "player_input": OnInput(m); break;
                 case "player_joined": OnPlayerJoined(Json.Str(m, "name"), Json.Str(m, "teamId")); break;

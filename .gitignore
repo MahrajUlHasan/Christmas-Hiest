@@ -49,3 +49,4 @@ desktop.ini
 sysinfo.txt
 *.stackdump
 crashlytics-build.properties
+qr-*.png

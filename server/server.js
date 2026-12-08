@@ -47,11 +47,13 @@ function createRoom(code) {
     send(ws, { type: 'lobby_state', players: [...players.values()].map(({ name, teamId, socket }) => ({ name, teamId, connected: socket?.readyState === WebSocket.OPEN })),
       teams, phase, mapId, maps, screenConnected: connected(), you: ws.player ? { name: ws.player.name, teamId: ws.player.teamId } : null });
   }
-  function snapshots() { for (const ws of room.sockets) if (ws.role !== 'game') lobby(ws); }
+  // The screen (role=game) gets lobby snapshots too, so Unity can show the roster filling up in its lobby.
+  function snapshots() { for (const ws of room.sockets) lobby(ws); }
   function teamUpdate() {
     for (const team of teams) team.members = [...players.values()].filter(p => p.teamId === team.id).map(p => p.name);
     teams = teams.filter(t => t.members.length);
     broadcast({ type: 'team_update', teams });
+    if (game) lobby(game);
     snapshots();
   }
   function clearAbsences() { for (const p of players.values()) { clearTimeout(p.leftTimeout); p.leftTimeout = null; } }
@@ -301,5 +303,8 @@ function createServer() {
 if (require.main === module) {
   const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
   createServer().listen(port, '0.0.0.0', function () { console.log(`Christmas Heist listening on port ${this.address().port}`); });
+  // When launched by the Unity app (HEIST_PARENT_PID), exit if that process goes away so no orphan keeps port 3000.
+  const parentPid = Number(process.env.HEIST_PARENT_PID);
+  if (parentPid) setInterval(() => { try { process.kill(parentPid, 0); } catch { console.log('Parent app exited, shutting down'); process.exit(0); } }, 2000).unref();
 }
 module.exports = { createServer };
