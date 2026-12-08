@@ -20,10 +20,11 @@ namespace Heist.EditorTools
         {
             // floors (ground level)
             ['.'] = new Entry(),
-            ['w'] = new Entry { floor = "wood_floor" },
+            ['w'] = new Entry { floor = "slate" },
+            ['W'] = new Entry { floor = "slate_dark" },
             ['s'] = new Entry { floor = "snow" },
             ['p'] = new Entry { floor = "snow_packed" },
-            ['o'] = new Entry { floor = "cobble" },
+            ['o'] = new Entry { floor = "cobble_dark" },
             ['h'] = new Entry { floor = "snow_path" },
             ['e'] = new Entry { floor = "pond_edge" },
             ['i'] = new Entry { floor = "ice", zone = Zone.Kind.Ice },
@@ -31,7 +32,8 @@ namespace Heist.EditorTools
             ['c'] = new Entry { floor = "conveyor", zone = Zone.Kind.Conveyor, push = new Vector2(2.5f, 0) },
             ['C'] = new Entry { floor = "conveyor", zone = Zone.Kind.Conveyor, push = new Vector2(-2.5f, 0) },
             // high ground floors
-            ['H'] = new Entry { floor = "wood_light", high = true },
+            ['H'] = new Entry { floor = "carpet", high = true },
+            ['Z'] = new Entry { floor = "stage", high = true },
             ['S'] = new Entry { floor = "snow_fort", high = true },
             ['R'] = new Entry { floor = "roof", high = true },
             ['k'] = new Entry { floor = "plank", high = true },
@@ -54,7 +56,7 @@ namespace Heist.EditorTools
             ['A'] = new Entry { prop = "stall", propSize = new Vector2Int(2, 2) },
             ['G'] = new Entry { prop = "stall_green", propSize = new Vector2Int(2, 2) },
             ['J'] = new Entry { prop = "gingerbread", propSize = new Vector2Int(2, 2) },
-            ['W'] = new Entry { wall = "wall_brick", prop = "wreath", solidProp = false },
+            ['V'] = new Entry { wall = "wall_brick", prop = "wreath", solidProp = false },
             ['x'] = new Entry { prop = "chimney" },
             // markers (floor = default): pedestal, item spawns, team spawns 1-6
             ['P'] = new Entry { prop = "pedestal", solidProp = false },
@@ -118,6 +120,9 @@ namespace Heist.EditorTools
             var floorHigh = NewTilemap(grid, "FloorHigh", -10, null);
             var walls = NewTilemap(grid, "Walls", 0, "Walls");
             var ledges = NewTilemap(grid, "Ledges", -9, "LedgeWall");
+            var shadows = NewTilemap(grid, "Shadows", -8, null);
+            bool IsWall(int x, int y) { if (y < 0 || y >= H || x < 0 || x >= W) return true; char c = x < rows[H - 1 - y].Length ? rows[H - 1 - y][x] : ' '; return Legend.TryGetValue(c, out var le) && le.wall != null; }
+            var shadowTile = TileFor("shadow_s");
             var propsRoot = new GameObject("Props").transform;
             var zonesRoot = new GameObject("Zones").transform;
             var info = new GameObject("MapInfo").AddComponent<MapInfo>();
@@ -141,7 +146,15 @@ namespace Heist.EditorTools
                     else if (e.ledge) { ledges.SetTile(cell, floorTile); floor.SetTile(cell, defaultTile); }
                     else floor.SetTile(cell, floorTile);
 
-                    if (e.wall != null) walls.SetTile(cell, TileFor(e.wall));
+                    if (e.wall != null)
+                    {
+                        // 2.5D: a wall block shows its front face on the row whose cell below is open floor; rows above show the flat top
+                        bool face = !IsWall(x, y - 1);
+                        string tileName = e.wall == "wall_brick" ? (face ? "wall_face" : "wall_top") : e.wall;
+                        walls.SetTile(cell, TileFor(tileName));
+                        if (face && y > 0) shadows.SetTile(new Vector3Int(x, y - 1, 0), shadowTile);
+                    }
+                    if ((e.ledge || e.prop != null) && y > 0 && !IsWall(x, y - 1)) shadows.SetTile(new Vector3Int(x, y - 1, 0), shadowTile);
                     if (e.prop != null) PlaceProp(e, x, y, propsRoot);
                     if (e.zone.HasValue) PlaceZone(e, center, zonesRoot);
                     if (e.ledge) { var z = PlaceZone(new Entry { zone = Zone.Kind.Ramp }, center, zonesRoot); z.name = "Ledge"; }
@@ -193,6 +206,7 @@ namespace Heist.EditorTools
             go.transform.position = new Vector3(x + e.propSize.x / 2f, y, 0);
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = sprite; sr.sortingOrder = 10;
+            if (e.solidProp) AddBlobShadow(go.transform, e.propSize.x);
             if (e.solidProp)
             {
                 go.layer = LayerMask.NameToLayer("Walls");
@@ -200,6 +214,17 @@ namespace Heist.EditorTools
                 col.size = new Vector2(e.propSize.x * 0.8f, 0.6f); // only the base blocks, so players can walk "behind" tall props
                 col.offset = new Vector2(0, 0.3f);
             }
+        }
+
+        public static void AddBlobShadow(Transform parent, float widthTiles)
+        {
+            var sh = new GameObject("Shadow");
+            sh.transform.SetParent(parent, false);
+            sh.transform.localPosition = new Vector3(0, 0.05f, 0);
+            sh.transform.localScale = new Vector3(widthTiles, 1, 1);
+            var sr = sh.AddComponent<SpriteRenderer>();
+            sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/tile_shadow_blob.png");
+            sr.sortingOrder = 2; sr.color = new Color(1, 1, 1, 0.8f);
         }
 
         static GameObject PlaceZone(Entry e, Vector2 center, Transform parent)

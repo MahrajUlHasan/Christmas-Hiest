@@ -50,6 +50,7 @@ namespace Heist
         static void ShowCarried(PlayerController pc, bool on)
         {
             var g = pc.transform.Find("Gift"); if (g != null) g.gameObject.SetActive(on);
+            var b = pc.transform.Find("Beacon"); if (b != null) { b.gameObject.SetActive(on); var sr = b.GetComponent<SpriteRenderer>(); if (sr != null) sr.color = TeamInfo.Color(pc.teamId); }
         }
 
         public void Throw(PlayerController from, Vector2 dir, float distance, float duration)

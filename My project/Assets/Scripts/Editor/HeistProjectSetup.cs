@@ -76,6 +76,21 @@ namespace Heist.EditorTools
             GraphicsSettings.transparencySortAxis = new Vector3(0, 1, 0);
         }
 
+        static void MapBlobShadow(GameObject go)
+        {
+            MapBuilder.AddBlobShadow(go.transform, 0.9f);
+            // carrier beacon: team-colored ring under the feet, enabled only while carrying (toggled by Gift)
+            var beacon = new GameObject("Beacon");
+            beacon.transform.SetParent(go.transform, false);
+            beacon.transform.localPosition = new Vector3(0, 0.1f, 0);
+            beacon.transform.localScale = new Vector3(2.2f, 2.2f, 1);
+            var bsr = beacon.AddComponent<SpriteRenderer>();
+            bsr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Sprites/Tiles/tile_shadow_blob.png");
+            bsr.color = new Color(1, 1, 1, 0.9f); bsr.sortingOrder = 3;
+            beacon.AddComponent<BeaconPulse>();
+            beacon.SetActive(false);
+        }
+
         [MenuItem("Heist/2. Build Player Prefab")]
         public static void BuildPlayerPrefab()
         {
@@ -99,6 +114,8 @@ namespace Heist.EditorTools
             var anim = visual.AddComponent<SpriteAnimator>();
             anim.sheet = AssetDatabase.LoadAssetAtPath<CharacterSheet>("Assets/Resources/Sheets/t1.asset");
             pc.anim = anim; pc.visual = visual.transform;
+
+            MapBlobShadow(go);
 
             var gift = new GameObject("Gift");
             gift.transform.SetParent(go.transform, false);

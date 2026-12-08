@@ -14,58 +14,58 @@ const FW = 16, FH = 32; // frame size incl. 1px outline on each side
 // pose: { dir: "down"|"up"|"side", bob, legL, legR, armL, armR, lean, eyes: "open"|"x"|"closed", tilt }
 function drawElf(team, pose) {
   const [t0, t1, t2, t3] = team.ramp;
-  const b = new P.Buf(FW - 2, FH - 2); // drawn without outline, outline grows it to 16x32
+  const b = new P.Buf(FW - 2, FH - 2); // 14x30, outline grows it to 16x32
   const dir = pose.dir, bob = pose.bob | 0, lean = pose.lean | 0, tilt = pose.tilt | 0;
-  const cx = 7 + tilt; // body center column (0..13)
-  const feetY = 29;     // bottom row of boots
-  const skin = C.skin, boot = C.wood, belt = C.gold;
+  const skin = C.skin, boot = C.wood, hair = C.wood, gold = C.gold, snow = C.snow, ink = C.night[0];
   const px = (x, y, c) => b.pset(x, y, c);
   const rect = (x0, y0, w, h, c) => b.rect(x0, y0, x0 + w, y0 + h, c);
+  const feetY = 29, cx = 7 + tilt;
 
-  // ---- legs (2 px wide, 3 px leg + 2 px boot). dy>0 = leg forward/lower, dy<0 = back/raised
-  const leg = (x, dy) => { rect(x, feetY - 4 + dy, 2, 3, t1); rect(x, feetY - 1 + dy, 2, 2, boot[1]); px(x, feetY - 1 + dy, boot[0]); };
-  if (dir === "side") { leg(cx - 2 + (pose.legL | 0), 0); leg(cx + 1 - (pose.legL | 0), 0); }
-  else { leg(cx - 2, pose.legL | 0); leg(cx + 1, pose.legR | 0); }
+  // ---- legs: short and chunky (3 wide), dy>0 forward/lower, dy<0 back/raised
+  const leg = (x, dy) => { rect(x, feetY - 2 + dy, 3, 1, t1); rect(x, feetY - 1 + dy, 3, 2, boot[1]); rect(x, feetY - 1 + dy, 3, 1, boot[2]); };
+  if (dir === "side") { leg(cx - 3 + (pose.legL | 0), 0); leg(cx + 0 - (pose.legL | 0), 0); }
+  else { leg(cx - 3, pose.legL | 0); leg(cx + 1, pose.legR | 0); }
 
-  // ---- body (tunic): 8 wide, 6 tall, belt one row above the hem
-  const by = feetY - 4 - 6 - bob + 1; // top of tunic
-  rect(cx - 3, by, 8, 6, t2);
-  rect(cx - 3, by, 8, 1, t3);                // lit shoulder row
-  rect(cx + 3, by + 1, 2, 5, t1);            // right side shade
-  rect(cx - 3, by + 4, 8, 1, boot[0]);       // belt
-  if (dir !== "up") px(cx, by + 4, belt[3]), px(cx + 1, by + 4, belt[3]);
-  if (dir === "side") { rect(cx - 3, by, 8, 6, t2); rect(cx - 3, by, 8, 1, t3); rect(cx + 2, by + 1, 3, 5, t1); rect(cx - 3, by + 4, 8, 1, boot[0]); px(cx + 2, by + 4, belt[3]); }
+  // ---- body: tunic 8x6, lit top row, dark right side, belt with gold buckle
+  const by = feetY - 2 - 6 - bob;
+  rect(cx - 4, by, 8, 6, t2); rect(cx - 4, by, 8, 1, t3); rect(cx + 2, by + 1, 2, 5, t1);
+  rect(cx - 4, by + 4, 8, 1, ink); if (dir !== "up") { px(cx - 1, by + 4, gold[3]); px(cx, by + 4, gold[3]); }
+  if (dir === "down") { px(cx - 3, by + 2, t3); }
 
-  // ---- arms (1 px wide, 4 tall), swing dy
+  // ---- arms (1 wide): hang at the sides, hands in skin
   const arm = (x, dy) => { rect(x, by + 1 + dy, 1, 3, t1); px(x, by + 4 + dy, skin[2]); };
-  if (dir === "side") { arm(cx + 1 + lean, pose.armL | 0); }
-  else { arm(cx - 4, pose.armL | 0); arm(cx + 4, pose.armR | 0); }
+  if (dir === "side") arm(cx + 1 + lean, pose.armL | 0);
+  else { arm(cx - 5, pose.armL | 0); arm(cx + 4, pose.armR | 0); }
 
-  // ---- head: hat (6 rows), brim (2 rows), face (4 rows)
-  const hy = by - 10 + lean * 0; // top of face region = by-4 ; hat above
-  const faceY = by - 4, brimY = faceY - 2, hatY = brimY - 5;
-  const hx = cx - 3 + (dir === "side" ? lean : 0);
-  // face / back of head
-  if (dir === "up") { rect(hx, faceY, 8, 4, boot[1]); rect(hx, faceY, 8, 1, boot[2]); } // hair
+  // ---- head: 12 wide, 7 tall, plus hat. Face sits on the body with no neck (chibi).
+  const faceY = by - 7, hx = cx - 6 + (dir === "side" ? lean : 0);
+  if (dir === "up") { rect(hx, faceY, 12, 7, hair[1]); rect(hx + 1, faceY + 1, 10, 2, hair[2]); }
   else if (dir === "down") {
-    rect(hx, faceY, 8, 4, skin[2]); rect(hx + 6, faceY, 2, 4, skin[1]); rect(hx, faceY + 3, 8, 1, skin[1]);
-    const ey = faceY + 1;
-    if (pose.eyes === "x") { px(hx + 2, ey, C.stone[0]); px(hx + 5, ey, C.stone[0]); px(hx + 2, ey + 1, C.stone[0]); px(hx + 5, ey + 1, C.stone[0]); }
-    else if (pose.eyes === "closed") { px(hx + 2, ey + 1, C.stone[0]); px(hx + 5, ey + 1, C.stone[0]); }
-    else { px(hx + 2, ey, C.stone[0]); px(hx + 5, ey, C.stone[0]); }
-    px(hx + 1, ey + 2, C.red[3]); px(hx + 6, ey + 2, C.red[3]); // cheeks
-  } else { // side: face on the right half, hair on the left
-    rect(hx, faceY, 8, 4, skin[2]); rect(hx, faceY, 3, 4, boot[1]); rect(hx, faceY + 3, 8, 1, skin[1]);
-    px(hx + 6, faceY + 1, C.stone[0]); px(hx + 5, faceY + 2, C.red[3]); px(hx + 7, faceY + 2, skin[1]);
+    rect(hx, faceY, 12, 7, skin[2]); rect(hx + 10, faceY, 2, 7, skin[1]); rect(hx, faceY + 6, 12, 1, skin[1]);
+    rect(hx, faceY, 12, 1, hair[2]); px(hx, faceY + 1, hair[2]); px(hx + 11, faceY + 1, hair[1]); px(hx + 1, faceY + 1, hair[2]); // fringe
+    px(hx - 1, faceY + 2, skin[2]); px(hx - 1, faceY + 3, skin[1]); px(hx + 12, faceY + 2, skin[2]); px(hx + 12, faceY + 3, skin[1]); // pointy ears
+    const ey = faceY + 2;
+    if (pose.eyes === "x") { for (const ex of [hx + 3, hx + 7]) { px(ex, ey, ink); px(ex + 1, ey + 1, ink); px(ex + 1, ey, ink); px(ex, ey + 1, ink); px(ex, ey, ink); } px(hx + 3, ey, ink); px(hx + 4, ey + 1, ink); px(hx + 7, ey, ink); px(hx + 8, ey + 1, ink); px(hx + 4, ey, skin[2]); px(hx + 3, ey + 1, skin[2]); px(hx + 8, ey, skin[2]); px(hx + 7, ey + 1, skin[2]); px(hx + 3, ey, ink); px(hx + 4, ey + 1, ink); px(hx + 4, ey, ink); px(hx + 3, ey + 1, ink); px(hx + 7, ey, ink); px(hx + 8, ey + 1, ink); px(hx + 8, ey, ink); px(hx + 7, ey + 1, ink); }
+    else if (pose.eyes === "closed") { rect(hx + 3, ey + 1, 2, 1, ink); rect(hx + 7, ey + 1, 2, 1, ink); }
+    else { rect(hx + 3, ey, 2, 2, ink); rect(hx + 7, ey, 2, 2, ink); px(hx + 3, ey, snow[4]); px(hx + 7, ey, snow[4]); } // big eyes with a highlight
+    px(hx + 2, ey + 3, C.red[3]); px(hx + 9, ey + 3, C.red[3]); px(hx + 5, ey + 4, C.red[2]); px(hx + 6, ey + 4, C.red[2]); // cheeks + smile
+  } else { // side: profile facing right
+    rect(hx, faceY, 12, 7, skin[2]); rect(hx, faceY, 5, 7, hair[1]); rect(hx + 1, faceY + 1, 3, 3, hair[2]); rect(hx, faceY + 6, 12, 1, skin[1]);
+    rect(hx + 5, faceY, 7, 1, hair[2]); px(hx - 1, faceY + 2, skin[2]); px(hx - 1, faceY + 3, skin[1]);
+    if (pose.eyes === "x") { px(hx + 8, faceY + 2, ink); px(hx + 9, faceY + 3, ink); px(hx + 9, faceY + 2, ink); px(hx + 8, faceY + 3, ink); }
+    else if (pose.eyes === "closed") rect(hx + 8, faceY + 3, 2, 1, ink);
+    else { rect(hx + 8, faceY + 2, 2, 2, ink); px(hx + 8, faceY + 2, snow[4]); }
+    px(hx + 10, faceY + 5, C.red[3]); px(hx + 11, faceY + 4, skin[1]);
   }
-  // brim
-  rect(hx - 1, brimY, 10, 2, C.snow[4]); rect(hx - 1, brimY + 1, 10, 1, C.snow[2]);
-  // hat: a cone leaning to the right with a pom
-  const hl = dir === "side" ? 2 : 1;
-  rect(hx, hatY + 4, 8, 1, t2); rect(hx + 1, hatY + 3, 6, 1, t2); rect(hx + 1 + hl, hatY + 2, 5, 1, t2); rect(hx + 2 + hl, hatY + 1, 3, 1, t2); rect(hx + 3 + hl, hatY, 2, 1, t2);
-  rect(hx + 5, hatY + 3, 2, 2, t1); px(hx + 5 + hl, hatY + 2, t1); px(hx + 2, hatY + 4, t3); px(hx + 2 + hl, hatY + 2, t3);
-  const pomX = hx + 5 + hl + (pose.pom | 0), pomY = hatY - 1;
-  rect(pomX, pomY, 2, 2, C.snow[4]); px(pomX + 1, pomY + 1, C.snow[2]);
+  // brim: fluffy white band one wider than the head
+  const brimY = faceY - 2; rect(hx - 1, brimY, 14, 2, snow[4]); rect(hx - 1, brimY + 1, 14, 1, snow[2]);
+  // hat: floppy cone that leans toward the facing side, pom at the tip
+  const hl = dir === "side" ? 1 : 0;
+  rect(hx, brimY - 1, 12, 1, t2); rect(hx + 1, brimY - 2, 10, 1, t2); rect(hx + 3 + hl, brimY - 3, 8, 1, t2); rect(hx + 6 + hl, brimY - 4, 6, 1, t2); rect(hx + 8 + hl, brimY - 5, 5, 1, t2);
+  rect(hx + 9, brimY - 1, 3, 1, t1); rect(hx + 9, brimY - 2, 2, 1, t1); rect(hx + 10 + hl, brimY - 3, 1, 1, t1); // shade on the right
+  rect(hx + 1, brimY - 1, 3, 1, t3); rect(hx + 2, brimY - 2, 2, 1, t3); px(hx + 4 + hl, brimY - 3, t3);     // light on the left
+  const pomX = hx + 12 + hl + (pose.pom | 0), pomY = brimY - 6 - (pose.bob ? 0 : 0);
+  rect(pomX - 1, pomY, 3, 2, snow[4]); px(pomX + 1, pomY + 1, snow[2]); px(pomX, pomY - 1, snow[4]);
 
   return P.outline(b, OUTLINE);
 }

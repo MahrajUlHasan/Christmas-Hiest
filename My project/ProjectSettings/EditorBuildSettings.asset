@@ -9,13 +9,13 @@ EditorBuildSettings:
     path: Assets/Scenes/Workshop.unity
     guid: 6888813f2bd9e4521b9b1343abf0c60f
   - enabled: 1
-    path: Assets/Scenes/workshop.unity
-    guid: 874c83bce23121140b5fcd7cee2f6e66
-  - enabled: 1
     path: Assets/Scenes/market.unity
     guid: ca269986c5a0039428dafc63d3c8cab7
   - enabled: 1
     path: Assets/Scenes/woods.unity
     guid: e9c90bdae59505946ad28c6612fd4d6f
+  - enabled: 1
+    path: Assets/Scenes/workshop.unity
+    guid: 874c83bce23121140b5fcd7cee2f6e66
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

@@ -46,7 +46,7 @@ for x in (4, 55): put(g, x, 1, "x")               # chimneys on the back wall
 put(g, 29, 20, "P")
 for x, y in [(10, 10), (49, 10), (5, 20), (54, 20), (29, 27), (16, 14), (43, 14), (16, 32), (43, 32)]: put(g, x, y, "*")
 for i, (x, y) in enumerate([(5, 13), (54, 13), (5, 28), (54, 28), (29, 32), (29, 11)]): put(g, x, y, str(i + 1))
-save("workshop", {"id": "workshop", "name": "Santa's Workshop", "floor": "wood_floor",
+save("workshop", {"id": "workshop", "name": "Santa's Workshop", "floor": "slate",
                   "desc": "Conveyor belts push you around the middle. A mezzanine overlooks the gift."}, g)
 
 # ---------------------------------------------------------------- The Woods
@@ -85,9 +85,9 @@ save("woods", {"id": "woods", "name": "The Woods", "floor": "snow",
 
 # ---------------------------------------------------------------- Christmas Market
 g = grid("o"); border(g, "B")
-for x in range(4, W - 4, 8): put(g, x, 0, "W")        # wreaths on the back wall
+for x in range(4, W - 4, 8): put(g, x, 0, "V")        # wreaths on the back wall
 # stage (high ground) at the top center with two stairways
-box(g, 22, 1, 37, 6, "H"); box(g, 21, 1, 21, 7, "B"); box(g, 38, 1, 38, 7, "B"); box(g, 22, 7, 37, 7, "l")
+box(g, 22, 1, 37, 6, "Z"); box(g, 21, 1, 21, 7, "B"); box(g, 38, 1, 38, 7, "B"); box(g, 22, 7, 37, 7, "l")
 for x in (25, 34): put(g, x, 7, "r")
 put(g, 29, 2, "*")
 # big tree next to the pedestal
@@ -108,5 +108,5 @@ for x, y in [(2, 2), (57, 2), (2, 31), (57, 31), (3, 15), (56, 15)]: put(g, x, y
 # spawns: four corners + two mid; items between stalls
 for i, (x, y) in enumerate([(5, 5), (54, 5), (5, 30), (54, 30), (14, 20), (45, 20)]): put(g, x, y, str(i + 1))
 for x, y in [(8, 9), (51, 9), (8, 23), (51, 23), (26, 13), (33, 13), (26, 24), (33, 24), (16, 17), (43, 17), (29, 9), (29, 33 - 7)]: put(g, x, y, "*")
-save("market", {"id": "market", "name": "Christmas Market", "floor": "cobble",
+save("market", {"id": "market", "name": "Christmas Market", "floor": "cobble_dark",
                 "desc": "Stalls make tight aisles, a stage overlooks the square, and the rink is a trap."}, g)

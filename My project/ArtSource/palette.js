@@ -8,17 +8,19 @@ const hexOf = (c) => "#" + [c & 255, (c >> 8) & 255, (c >> 16) & 255].map((v) =>
 
 // ---------- master palette (inspired by Lospec: ST 24 Christmas, Christmas 23, Gingerbread Joy)
 const PAL = {
-  red:   ["#4d1717", "#8c2a23", "#cc4733", "#e56545", "#f28861"],
-  green: ["#1b3a24", "#2a5c33", "#3a802d", "#50993d", "#9dbc55"],
-  gold:  ["#7a4a10", "#c96c05", "#efa55a", "#f5d76e", "#fff3b0"],
-  snow:  ["#8fa7c9", "#b8c9e0", "#d9e3ee", "#eef3f8", "#ffffff"],
-  ice:   ["#2f5f9e", "#4a77c9", "#6ea1c6", "#a9d3e8", "#e1f4fb"],
-  wood:  ["#3b2f1c", "#60352e", "#885223", "#b47a54", "#c9a37e"],
-  stone: ["#121a16", "#2b2d3a", "#4a4d5e", "#6e7285", "#9a9eae"],
-  skin:  ["#b5714a", "#d49a6a", "#f0c8a0"],
+  // high-contrast night palette (refs: chunky-outline chibi elf, navy twitch badges, moonlit cabin)
+  red:   ["#5a0f2a", "#a3153a", "#e8304a", "#ff6b6b", "#ffb3a7"],
+  green: ["#0f3d2e", "#1f7a4a", "#2fbf6b", "#6fe08a", "#c8ffb0"],
+  gold:  ["#7a3e0a", "#d9821b", "#ffb627", "#ffe066", "#fff7c2"],
+  snow:  ["#7f93c9", "#b3c3ec", "#dbe6ff", "#f1f6ff", "#ffffff"],
+  ice:   ["#1f4f9e", "#3b82f6", "#6ec1ff", "#aee6ff", "#e6fbff"],
+  wood:  ["#2d1a12", "#5b3220", "#8a5030", "#c57a46", "#e8a86a"],
+  stone: ["#141229", "#272748", "#3b3f6b", "#5a6190", "#8b93c2"],
+  skin:  ["#c76b45", "#eaa273", "#ffd9b3"],
+  night: ["#0d0a1e", "#1b1a3a", "#2b2a56", "#3d3c78", "#56569c"],
 };
 const C = {}; for (const k in PAL) C[k] = PAL[k].map(H);
-const OUTLINE = H("#121a16");
+const OUTLINE = H("#0d0a1e");
 // team colors from shared/protocol.md, each turned into a 4-step ramp
 const TEAMS = ["#e63946", "#2a9d8f", "#e9c46a", "#9b5de5", "#00b4d8", "#f15bb5"];
 const teamRamp = (hex) => { const [h, s, l] = P.toHsl(H(hex)); return [P.col(P.hsl(h + 10, s * 0.9, Math.max(0.12, l - 0.3))), P.col(P.hsl(h, s, Math.max(0.2, l - 0.15))), H(hex), P.col(P.hsl(h - 10, s * 0.85, Math.min(0.9, l + 0.18)))]; };
@@ -120,17 +122,17 @@ tiles.snow = () => { const b = buf(16, 16); b.rect(0, 0, 16, 16, C.snow[3]); spe
 tiles.snow_packed = () => { const b = buf(16, 16); b.rect(0, 0, 16, 16, C.snow[2]); speckle(b, C.snow[1], 9, 3); speckle(b, C.snow[3], 5, 4); b.line(2, 13, 6, 13, C.snow[1]); b.line(9, 4, 13, 4, C.snow[1]); return b; };
 tiles.snow_drift = () => { const b = tiles.snow(); b.blob(8, 10, 6.5, C.snow[4], 1, 0, 0.6); b.blob(7, 9, 4, C.snow[3], 1, 0, 0.6); b.ring(8, 10, 6.5, 1, C.snow[1], 1, 0.6); b.rect(0, 0, 16, 5, C.snow[3]); return b; };
 tiles.ice = () => { const b = buf(16, 16); b.rect(0, 0, 16, 16, C.ice[3]); b.line(1, 12, 6, 7, C.ice[4]); b.line(6, 7, 9, 6, C.ice[4]); b.line(10, 14, 14, 9, C.ice[2]); b.line(3, 2, 5, 2, C.ice[4]); speckle(b, C.ice[2], 5, 5); return b; };
-tiles.wood_floor = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[3]); for (let y = 0; y < 16; y += 4) { b.rect(0, y, 16, y + 1, w[1]); b.rect(0, y + 1, 16, y + 2, w[4]); } b.rect(5, 1, 6, 4, w[1]); b.rect(11, 5, 12, 8, w[1]); b.rect(2, 9, 3, 12, w[1]); b.rect(13, 13, 14, 16, w[1]); return b; };
-tiles.wood_light = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[4]); for (let y = 0; y < 16; y += 4) { b.rect(0, y, 16, y + 1, w[2]); b.rect(0, y + 1, 16, y + 2, C.gold[4]); } b.rect(7, 1, 8, 4, w[2]); b.rect(2, 9, 3, 12, w[2]); b.rect(12, 13, 13, 16, w[2]); return b; }; // high-ground floor (mezzanine, rooftops planking)
+const _woodFloorOld = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[3]); for (let y = 0; y < 16; y += 4) { b.rect(0, y, 16, y + 1, w[1]); b.rect(0, y + 1, 16, y + 2, w[4]); } b.rect(5, 1, 6, 4, w[1]); b.rect(11, 5, 12, 8, w[1]); b.rect(2, 9, 3, 12, w[1]); b.rect(13, 13, 14, 16, w[1]); return b; };
+const _woodLightOld = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[4]); for (let y = 0; y < 16; y += 4) { b.rect(0, y, 16, y + 1, w[2]); b.rect(0, y + 1, 16, y + 2, C.gold[4]); } b.rect(7, 1, 8, 4, w[2]); b.rect(2, 9, 3, 12, w[2]); b.rect(12, 13, 13, 16, w[2]); return b; }; // high-ground floor (mezzanine, rooftops planking)
 tiles.conveyor = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[1]); b.rect(0, 0, 16, 2, s[3]); b.rect(0, 14, 16, 16, s[3]); b.rect(0, 2, 16, 3, s[0]); b.rect(0, 13, 16, 14, s[0]); for (const x of [2, 9]) { b.line(x, 5, x + 3, 8, C.gold[3]); b.line(x, 11, x + 3, 8, C.gold[3]); } return b; };
 tiles.wall_brick = () => { const b = buf(16, 16), r = C.red, s = C.stone; b.rect(0, 0, 16, 16, s[3]); for (let y = 0; y < 16; y += 4) { const off = (y / 4) % 2 ? 4 : 0; for (let x = -4; x < 16; x += 8) { b.rect(x + off + 1, y + 1, x + off + 7, y + 4, r[1]); b.rect(x + off + 1, y + 1, x + off + 7, y + 2, r[2]); } } b.rect(0, 0, 16, 3, C.snow[3]); b.rect(0, 3, 16, 4, C.snow[2]); px(b, 4, 4, C.snow[2]); px(b, 11, 4, C.snow[2]); return b; };
 tiles.wall_log = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[1]); for (let y = 0; y < 16; y += 5) { b.rect(0, y, 16, y + 4, w[2]); b.rect(0, y + 1, 16, y + 2, w[3]); b.rect(0, y + 4, 16, y + 5, w[0]); } b.rect(0, 0, 16, 2, C.snow[3]); return b; };
 tiles.table = () => { const b = buf(16, 16), w = C.wood; b.rect(1, 2, 15, 13, w[3]); b.rect(1, 2, 15, 3, w[4]); b.rect(1, 12, 15, 13, w[1]); b.rect(1, 13, 3, 16, w[1]); b.rect(13, 13, 15, 16, w[1]); b.rect(3, 5, 7, 9, C.green[3]); b.rect(3, 5, 7, 6, C.green[4]); b.rect(9, 6, 13, 10, C.red[2]); b.rect(10, 6, 12, 10, C.gold[3]); return P.selout(b, w[4], w[0]); };
 tiles.pedestal = () => { const b = buf(16, 16), s = C.stone; b.blob(8, 9, 7, s[3], 1, 0, 0.75); b.blob(8, 8, 7, s[4], 1, 0, 0.75); b.blob(8, 8, 5, C.red[2], 1, 0, 0.75); b.ring(8, 8, 5, 1, C.gold[3], 1, 0.75); b.ring(8, 8, 7, 1, s[2], 1, 0.75); for (const [x, y] of [[8, 3], [13, 8], [8, 13], [3, 8]]) px(b, x, y, C.gold[4]); return b; };
-tiles.ramp = () => { // wooden stairs going up (away from camera): treads get lighter and snowier toward the top, risers dark
-  const b = buf(16, 16), w = C.wood, s = C.snow;
-  for (let i = 0; i < 4; i++) { const y = 12 - i * 4; b.rect(0, y, 16, y + 2, [w[2], w[3], w[4], s[2]][i]); b.rect(0, y + 2, 16, y + 4, [w[0], w[1], w[1], w[2]][i]); }
-  b.rect(0, 0, 16, 1, s[3]); b.rect(0, 0, 2, 16, w[0]); b.rect(14, 0, 16, 16, w[0]); // side rails
+tiles.ramp = () => { // stone stairs going up (away from camera): treads lighter toward the top, risers dark, snow on the top step
+  const b = buf(16, 16), s = C.stone, sn = C.snow;
+  for (let i = 0; i < 4; i++) { const y = 12 - i * 4; b.rect(0, y, 16, y + 2, [s[2], s[3], s[3], sn[2]][i]); b.rect(0, y + 2, 16, y + 4, [s[0], s[1], s[1], s[2]][i]); }
+  b.rect(0, 0, 16, 1, sn[3]); b.rect(0, 0, 2, 16, s[0]); b.rect(14, 0, 16, 16, s[0]);
   return b; };
 tiles.ledge = () => { const b = tiles.snow(); b.rect(0, 10, 16, 11, C.snow[1]); b.rect(0, 11, 16, 16, C.stone[2]); b.rect(0, 11, 16, 12, C.stone[3]); for (let x = 1; x < 16; x += 5) b.rect(x, 12, x + 1, 16, C.stone[1]); b.rect(0, 15, 16, 16, C.stone[0]); return b; };
 tiles.snow_fort = () => { const b = buf(16, 16), s = C.snow; b.rect(0, 0, 16, 16, s[2]); for (let y = 0; y < 16; y += 5) { const off = (y / 5) % 2 ? 4 : 0; for (let x = -4; x < 16; x += 8) { b.rect(x + off + 1, y + 1, x + off + 7, y + 5, s[3]); b.rect(x + off + 1, y + 1, x + off + 7, y + 2, s[4]); } } b.rect(0, 0, 16, 1, s[4]); return b; };
@@ -144,6 +146,19 @@ tiles.tree = () => { const b = buf(32, 32), g = C.green; b.rect(14, 26, 18, 31, 
   lights.forEach(([x, y], i) => px(b, x, y, [C.red[3], C.gold[3], C.ice[3]][i % 3]));
   b.poly([[16, 1], [17, 3], [19, 3], [17.5, 4.5], [18, 6.5], [16, 5.5], [14, 6.5], [14.5, 4.5], [13, 3], [15, 3]], C.gold[3]); px(b, 16, 4, C.gold[4]);
   return P.selout(b, g[4], g[0]); };
+
+// ---------- indoor floors without wood: dark slate tiles, red carpet (high ground / runners), stage boards
+tiles.slate = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[2]); for (const [x, y] of [[0, 0], [8, 8]]) { b.rect(x, y, x + 8, y + 8, s[2]); } for (const [x, y] of [[8, 0], [0, 8]]) b.rect(x, y, x + 8, y + 8, s[1]); b.rect(0, 0, 16, 1, s[3]); b.rect(0, 0, 1, 16, s[3]); b.rect(8, 8, 16, 9, s[3]); b.rect(8, 0, 9, 8, s[3]); speckle(b, s[3], 3, 21); return b; };
+tiles.slate_dark = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[1]); b.rect(0, 0, 16, 1, s[2]); b.rect(0, 0, 1, 16, s[2]); b.rect(8, 8, 16, 9, s[2]); b.rect(8, 0, 9, 8, s[2]); return b; };
+tiles.carpet = () => { const b = buf(16, 16), r = C.red; b.rect(0, 0, 16, 16, r[2]); for (let y = 2; y < 16; y += 6) for (let x = 2; x < 16; x += 6) { px(b, x, y, r[3]); px(b, x + 1, y + 1, r[1]); } return b; };
+tiles.carpet_edge = () => { const b = tiles.carpet(); b.rect(0, 14, 16, 16, C.gold[2]); b.rect(0, 13, 16, 14, C.gold[3]); return b; };
+tiles.stage = () => { const b = buf(16, 16), r = C.red, g = C.gold; b.rect(0, 0, 16, 16, r[1]); for (let y = 0; y < 16; y += 4) { b.rect(0, y, 16, y + 1, r[0]); b.rect(0, y + 1, 16, y + 2, r[2]); } for (const [x, y] of [[3, 2], [11, 10]]) px(b, x, y, g[3]); return b; };
+tiles.cobble_dark = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[1]); for (let y = 0; y < 16; y += 4) { const off = (y / 4) % 2 ? 2 : 0; for (let x = -2; x < 16; x += 5) { b.rect(x + off, y, x + off + 4, y + 3, s[2]); px(b, x + off, y, s[3]); } } speckle(b, C.snow[3], 4, 11); return b; };
+// 2.5D: a wall is a flat top (seen from above) plus a front face with a dark base; shadows fall on the floor below things
+tiles.wall_top = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[3]); b.rect(0, 0, 16, 1, s[4]); b.rect(0, 0, 1, 16, s[4]); b.rect(15, 0, 16, 16, s[1]); b.rect(0, 15, 16, 16, s[1]); b.rect(0, 0, 16, 4, C.snow[3]); b.rect(0, 4, 16, 5, C.snow[1]); px(b, 5, 5, C.snow[1]); px(b, 12, 5, C.snow[1]); return b; };
+tiles.wall_face = () => { const b = buf(16, 16), r = C.red, s = C.stone; b.rect(0, 0, 16, 16, s[2]); for (let y = 0; y < 16; y += 4) { const off = (y / 4) % 2 ? 4 : 0; for (let x = -4; x < 16; x += 8) { b.rect(x + off + 1, y + 1, x + off + 7, y + 4, r[1]); b.rect(x + off + 1, y + 1, x + off + 7, y + 2, r[2]); } } b.rect(0, 13, 16, 16, s[0]); b.rect(0, 12, 16, 13, s[1]); return b; };
+tiles.shadow_s = () => { const b = buf(16, 16); const c = P.rgb(13, 10, 30); for (let y = 0; y < 6; y++) for (let x = 0; x < 16; x++) if (P.bt(x, y) < (1 - y / 6) * 0.75) px(b, x, y, c); return b; }; // dither shadow cast downward by the thing above
+tiles.shadow_blob = () => { const b = buf(16, 8); b.blob(8, 4, 6.5, P.rgb(13, 10, 30), 0.6, 0, 0.5); return b; }; // under players / props
 
 // ---------- props for The Woods and the Christmas Market
 tiles.cobble = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[2]); for (let y = 0; y < 16; y += 4) { const off = (y / 4) % 2 ? 2 : 0; for (let x = -2; x < 16; x += 5) { b.rect(x + off, y, x + off + 4, y + 3, s[3]); px(b, x + off, y, s[4]); } } speckle(b, C.snow[3], 5, 11); return b; };
@@ -198,7 +213,7 @@ const iconSheet = Object.entries(icons).map(([k, f]) => ({ buf: f(), label: k, s
 // a small sample map so the blocks can be judged next to each other
 function sample() {
   const W = 14, Hh = 9, m = buf(W * 16, Hh * 16);
-  const t = { s: tiles.snow(), p: tiles.snow_packed(), i: tiles.ice(), w: tiles.wood_floor(), c: tiles.conveyor(), B: tiles.wall_brick(), L: tiles.wall_log(), T: tiles.table(), P: tiles.pedestal(), r: tiles.ramp(), l: tiles.ledge(), F: tiles.snow_fort(), R: tiles.roof(), k: tiles.plank(), d: tiles.snow_drift() };
+  const t = { s: tiles.snow(), p: tiles.snow_packed(), i: tiles.ice(), w: tiles.slate(), c: tiles.conveyor(), B: tiles.wall_brick(), L: tiles.wall_log(), T: tiles.table(), P: tiles.pedestal(), r: tiles.ramp(), l: tiles.ledge(), F: tiles.snow_fort(), R: tiles.roof(), k: tiles.plank(), d: tiles.snow_drift() };
   const map = [
     "BBBBBBBBBBBBBB", "BwwwwwTwwwwwwB", "BwccccccccwrwB", "BwwwwwPwwwwwwB", "BwTwwwwwwwwTwB", "LLLLLLLLLLLLLL",
     "sssdsiiiiisdss", "ssFFsiiiiisFFs", "ssFlssssssslFs" ];
@@ -214,7 +229,7 @@ function sample() {
 // full-size Workshop mock: 60x34 tiles = 960x544 at 1x (2x on a 1080p screen), 25 players
 function workshopMock() {
   const W = 60, Hh = 34, m = buf(W * 16, Hh * 16), r = P.rng(42);
-  const T = { w: tiles.wood_floor(), B: tiles.wall_brick(), c: tiles.conveyor(), t: tiles.table(), P: tiles.pedestal(), r: tiles.ramp(), l: tiles.ledge(), s: tiles.wood_light(), k: tiles.plank() };
+  const T = { w: tiles.slate(), B: tiles.wall_brick(), c: tiles.conveyor(), t: tiles.table(), P: tiles.pedestal(), r: tiles.ramp(), l: tiles.ledge(), s: tiles.carpet(), k: tiles.plank() };
   const g = Array.from({ length: Hh }, () => Array(W).fill("w"));
   const set = (x, y, ch) => { if (x >= 0 && y >= 0 && x < W && y < Hh) g[y][x] = ch; };
   const box = (x0, y0, x1, y1, ch) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, ch); };

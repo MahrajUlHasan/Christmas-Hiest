@@ -13,6 +13,7 @@ namespace Heist
         float _time;
         string _clipName;
 
+        SpriteRenderer SR => _sr != null ? _sr : (_sr = GetComponent<SpriteRenderer>());
         void Awake() { _sr = GetComponent<SpriteRenderer>(); }
 
         public void SetSheet(CharacterSheet s) { sheet = s; _clip = null; _clipName = null; }
@@ -21,14 +22,14 @@ namespace Heist
         public void Play(string baseName, Vector2 facing)
         {
             string name = baseName;
-            bool flip = _sr.flipX;
+            bool flip = SR.flipX;
             if (baseName == "idle" || baseName == "walk" || baseName == "dash")
             {
                 if (Mathf.Abs(facing.x) > Mathf.Abs(facing.y)) { name += "_side"; flip = facing.x < 0; }
                 else if (facing.y > 0) name += "_up";
                 else name += "_down";
             }
-            _sr.flipX = flip;
+            SR.flipX = flip;
             if (name == _clipName) return;
             _clipName = name;
             _clip = sheet != null ? sheet.Get(name) : null;
@@ -48,7 +49,7 @@ namespace Heist
             if (_clip == null || _clip.frames.Length == 0) return;
             int i = Mathf.FloorToInt(_time * _clip.fps);
             i = _clip.loop ? i % _clip.frames.Length : Mathf.Min(i, _clip.frames.Length - 1);
-            _sr.sprite = _clip.frames[i];
+            SR.sprite = _clip.frames[i];
         }
     }
 }

@@ -1,6 +1,6 @@
 id: workshop
 name: Santa's Workshop
-floor: wood_floor
+floor: slate
 desc: Conveyor belts push you around the middle. A mezzanine overlooks the gift.
 ---
 BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB

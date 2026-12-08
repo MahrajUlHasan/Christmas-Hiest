@@ -37,6 +37,7 @@ namespace Heist
         public float TimeLeft => Mathf.Max(0, timerEndsAt - Time.time);
 
         void Awake() { _instance = this; Application.runInBackground = true; }
+        void Start() { AudioManager.Ensure(); GameUI.Ensure(); Fx.Ensure(); }
         void OnDestroy() { if (_instance == this) _instance = null; }
 
         // ---------------------------------------------------------------- flow
@@ -47,6 +48,14 @@ namespace Heist
             gift.PlaceNeutral(map.pedestal);
             holdSeconds.Clear(); steals.Clear(); overtime = false;
             foreach (var p in players) { holdSeconds[p.teamId] = 0; steals[p.playerName] = 0; }
+            StartCoroutine(Countdown(durationSec));
+        }
+
+        System.Collections.IEnumerator Countdown(float durationSec)
+        {
+            SetPhase("countdown");
+            for (int i = 3; i > 0; i--) { GameEvent?.Invoke("countdown", i.ToString()); AudioManager.Instance?.Play("tick"); yield return new WaitForSeconds(1f); }
+            AudioManager.Instance?.Play("go");
             timerEndsAt = Time.time + durationSec;
             SetPhase("playing");
         }

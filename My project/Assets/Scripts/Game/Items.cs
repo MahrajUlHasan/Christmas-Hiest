@@ -29,6 +29,7 @@ namespace Heist
             if (def != null && def.carrierOnly && !pc.Carrying) return false;
             var id = itemId; itemId = null; Changed?.Invoke();
             ItemEffects.Use(id, pc);
+            Fx.Puff(pc.transform.position + Vector3.up, TeamInfo.Color(pc.teamId));
             MatchManager.Instance?.RaiseEvent("item_use", $"{pc.playerName} used {def?.displayName}");
             return true;
         }
@@ -60,6 +61,7 @@ namespace Heist
         {
             var inv = other.GetComponentInParent<PlayerInventory>();
             if (inv == null || !inv.Give(itemId)) return;
+            Fx.Burst(transform.position, new Color(1f, 0.9f, 0.4f), 10, 3f);
             spawner?.OnTaken(this);
             Destroy(gameObject);
         }
