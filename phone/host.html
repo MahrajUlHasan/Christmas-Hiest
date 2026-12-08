@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Christmas Heist · Host</title><link rel="stylesheet" href="style.css"></head>
+<body><div id="offline" class="banner" role="status">Connecting…</div><main>
+<h1>🎄 Heist HQ</h1><section class="card"><h2>Join on your phone</h2><p>Open this address on the same Wi-Fi:</p><a id="lan-url" class="join-url">Loading LAN address…</a><p id="lan-note" class="muted"></p><button id="refresh-lan">Refresh join URL</button></section>
+<section class="card"><h2>Live status</h2><p id="status" role="status">Waiting for server…</p><div id="clock" class="timer" aria-label="Time remaining">--:--</div><p id="activity" role="status"></p></section>
+<div class="controls"><button id="start" disabled>Start 5-minute match</button><button id="reset" class="secondary" disabled>Reset to lobby</button></div>
+</main><div id="toast" class="toast" role="alert" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let socket, phase = 'lobby', teams = [], holder = null, endsAtMs = 0, offset = 0, toastTimeout;
+function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimeout); toastTimeout = setTimeout(() => $('toast').hidden = true, 4500); }
+function render() {
+  const connected = socket?.readyState === WebSocket.OPEN;
+  $('start').disabled = !connected || phase !== 'lobby'; $('reset').disabled = !connected;
+  const holderName = holder ? teams.find(t => t.id === holder.teamId)?.name || holder.teamId : 'NEUTRAL';
+  $('status').textContent = `Phase: ${phase} · Holder: ${holderName}`;
+  const seconds = Math.max(0, Math.ceil((endsAtMs - Date.now() - offset) / 1000));
+  $('clock').textContent = endsAtMs ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2,'0')}` : '--:--';
+}
+function send(type, fields = {}) { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({type, ...fields})); else toast('Disconnected. Reconnecting…'); }
+function receive(m) {
+  switch(m.type) {
+    case 'lobby_state': phase = m.phase; teams = m.teams; if (phase === 'lobby') { holder = null; endsAtMs = 0; $('activity').textContent = ''; } break;
+    case 'team_update': teams = m.teams; break;
+    case 'game_state': phase = m.phase; teams = m.teams; holder = m.holder; endsAtMs = m.timerEndsAtMs; offset = m.serverNowMs - Date.now(); $('activity').textContent = m.steal ? `${m.steal.attackerName} is stealing!` : ''; break;
+    case 'holder_change': holder = m.teamId == null ? null : {teamId:m.teamId, name:m.name}; break;
+    case 'timer': endsAtMs = m.endsAtMs; offset = m.serverNowMs - Date.now(); break;
+    case 'steal_attempt': $('activity').textContent = `${m.attackerName} is stealing!`; break;
+    case 'steal_result': if (m.success) holder = m.newHolder; $('activity').textContent = `${m.attackerName}'s steal ${m.success ? 'succeeded' : 'was defended'}!`; break;
+    case 'cooldown': break;
+    case 'game_over': phase = 'over'; holder = m.draw ? null : {teamId:m.winnerTeamId}; $('activity').textContent = m.draw ? 'The Gift Remains Unstolen' : `${m.winnerTeam?.name || teams.find(t => t.id === m.winnerTeamId)?.name || m.winnerTeamId} 🎄👑`; break;
+    case 'error': toast(m.msg); break;
+  }
+  render();
+}
+function connect() {
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws?role=viewer`);
+  socket.onopen = () => { $('offline').hidden = true; render(); };
+  socket.onmessage = event => { let message; try { message = JSON.parse(event.data); } catch (_) { toast('Received an unreadable message.'); return; } receive(message); };
+  socket.onerror = () => socket.close();
+  socket.onclose = () => { $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false; render(); setTimeout(connect, 1500); };
+}
+async function loadLan() {
+  $('lan-note').textContent = '';
+  try {
+    const response = await fetch('/lan'); if (!response.ok) throw new Error('LAN request failed');
+    // shortcut: /lan has no contracted response shape; accept plain URL or {url}, extend when specified.
+    const text = (await response.text()).trim(); let value;
+    try { const data = JSON.parse(text); value = typeof data === 'string' ? data : data.url; } catch (_) { value = text; }
+    const url = new URL(value); if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid join URL');
+    $('lan-url').textContent = url.href; $('lan-url').href = url.href;
+  } catch (_) {
+    $('lan-url').removeAttribute('href'); $('lan-url').textContent = 'LAN join URL unavailable';
+    $('lan-note').textContent = 'GET /lan must return an absolute join URL as text or JSON {"url":"http://…"}. Ask the host for the laptop’s LAN address.';
+  }
+}
+$('start').onclick = () => send('host_start', {durationSec:300});
+$('reset').onclick = () => { if (confirm('Reset the match and clear all teams?')) send('host_reset'); };
+$('refresh-lan').onclick = loadLan;
+setInterval(render, 250); connect(); loadLan();
+</script></body></html>

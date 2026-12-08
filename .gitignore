@@ -38,6 +38,8 @@ node_modules/
 *.opendb
 *.VC.db
 
+server/npm-cache/
+
 # OS
 .DS_Store
 Thumbs.db
