@@ -204,8 +204,15 @@ cripples your speed so a team can still body-block and wait it out.
 ## Maps
 
 Each map: tilemap with walls, two elevation layers, ramps, zones, 4–6 team spawn
-zones at the perimeter, center pedestal, 8–10 item spawn points. Size ~40×24 u so
-the whole map fits one 16:9 screen. Maps are built in Unity; Unity reports the list
+zones at the perimeter, center pedestal, 10–12 item spawn points.
+
+**Scale.** 1 unit = 1 tile = 16 px. Maps are **60×34 tiles** (960×544 px at 1x),
+shown at exactly **2x on a 1080p screen** (1920×1088, 8 px cropped) so pixels stay
+crisp. Characters are 16×32 px (32×64 on screen), readable from across a room.
+A 60×34 floor gives 30 players ~68 tiles each; the mock in
+`My project/ArtSource/out/map-workshop-mock.png` shows 29 players on it.
+For a 4K screen use 4x. Do not shrink the pixel size; grow the map if more
+room is needed. Maps are built in Unity; Unity reports the list
 to the server on connect so the host page never hardcodes it.
 
 | id | Map | Theme | Signature |
@@ -257,5 +264,5 @@ needs them in `Assets/`), but the names match the `sprite` field.
 
 ## Tuning knobs (defaults above, change in M4)
 
-Match 4 min · base speed 6 · carrier speed 5 · dash 2.5 u / 3 s cd · grace 2 s ·
+Map 60×34 tiles · match 4 min · base speed 6 · carrier speed 5 · dash 2.5 u / 3 s cd · grace 2 s ·
 steal stun 1 s · pass 4 u · item spawn 12 s / max 6 · overtime 30 s · team cap 5.

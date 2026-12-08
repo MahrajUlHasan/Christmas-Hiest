@@ -121,6 +121,7 @@ tiles.snow_packed = () => { const b = buf(16, 16); b.rect(0, 0, 16, 16, C.snow[2
 tiles.snow_drift = () => { const b = tiles.snow(); b.blob(8, 10, 6.5, C.snow[4], 1, 0, 0.6); b.blob(7, 9, 4, C.snow[3], 1, 0, 0.6); b.ring(8, 10, 6.5, 1, C.snow[1], 1, 0.6); b.rect(0, 0, 16, 5, C.snow[3]); return b; };
 tiles.ice = () => { const b = buf(16, 16); b.rect(0, 0, 16, 16, C.ice[3]); b.line(1, 12, 6, 7, C.ice[4]); b.line(6, 7, 9, 6, C.ice[4]); b.line(10, 14, 14, 9, C.ice[2]); b.line(3, 2, 5, 2, C.ice[4]); speckle(b, C.ice[2], 5, 5); return b; };
 tiles.wood_floor = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[3]); for (let y = 0; y < 16; y += 4) { b.rect(0, y, 16, y + 1, w[1]); b.rect(0, y + 1, 16, y + 2, w[4]); } b.rect(5, 1, 6, 4, w[1]); b.rect(11, 5, 12, 8, w[1]); b.rect(2, 9, 3, 12, w[1]); b.rect(13, 13, 14, 16, w[1]); return b; };
+tiles.wood_light = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[4]); for (let y = 0; y < 16; y += 4) { b.rect(0, y, 16, y + 1, w[2]); b.rect(0, y + 1, 16, y + 2, C.gold[4]); } b.rect(7, 1, 8, 4, w[2]); b.rect(2, 9, 3, 12, w[2]); b.rect(12, 13, 13, 16, w[2]); return b; }; // high-ground floor (mezzanine, rooftops planking)
 tiles.conveyor = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[1]); b.rect(0, 0, 16, 2, s[3]); b.rect(0, 14, 16, 16, s[3]); b.rect(0, 2, 16, 3, s[0]); b.rect(0, 13, 16, 14, s[0]); for (const x of [2, 9]) { b.line(x, 5, x + 3, 8, C.gold[3]); b.line(x, 11, x + 3, 8, C.gold[3]); } return b; };
 tiles.wall_brick = () => { const b = buf(16, 16), r = C.red, s = C.stone; b.rect(0, 0, 16, 16, s[3]); for (let y = 0; y < 16; y += 4) { const off = (y / 4) % 2 ? 4 : 0; for (let x = -4; x < 16; x += 8) { b.rect(x + off + 1, y + 1, x + off + 7, y + 4, r[1]); b.rect(x + off + 1, y + 1, x + off + 7, y + 2, r[2]); } } b.rect(0, 0, 16, 3, C.snow[3]); b.rect(0, 3, 16, 4, C.snow[2]); px(b, 4, 4, C.snow[2]); px(b, 11, 4, C.snow[2]); return b; };
 tiles.wall_log = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 0, 16, 16, w[1]); for (let y = 0; y < 16; y += 5) { b.rect(0, y, 16, y + 4, w[2]); b.rect(0, y + 1, 16, y + 2, w[3]); b.rect(0, y + 4, 16, y + 5, w[0]); } b.rect(0, 0, 16, 2, C.snow[3]); return b; };
@@ -180,6 +181,39 @@ function sample() {
   return m;
 }
 
+// full-size Workshop mock: 60x34 tiles = 960x544 at 1x (2x on a 1080p screen), 25 players
+function workshopMock() {
+  const W = 60, Hh = 34, m = buf(W * 16, Hh * 16), r = P.rng(42);
+  const T = { w: tiles.wood_floor(), B: tiles.wall_brick(), c: tiles.conveyor(), t: tiles.table(), P: tiles.pedestal(), r: tiles.ramp(), l: tiles.ledge(), s: tiles.wood_light(), k: tiles.plank() };
+  const g = Array.from({ length: Hh }, () => Array(W).fill("w"));
+  const set = (x, y, ch) => { if (x >= 0 && y >= 0 && x < W && y < Hh) g[y][x] = ch; };
+  const box = (x0, y0, x1, y1, ch) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, ch); };
+  box(0, 0, W - 1, 0, "B"); box(0, Hh - 1, W - 1, Hh - 1, "B"); box(0, 0, 0, Hh - 1, "B"); box(W - 1, 0, W - 1, Hh - 1, "B");
+  // mezzanine (high ground) across the top third, lighter floor to tell it apart, ledge along its front edge, two ramps
+  box(14, 1, 45, 8, "s"); box(14, 9, 45, 9, "l"); set(18, 9, "r"); set(19, 9, "r"); set(40, 9, "r"); set(41, 9, "r");
+  box(26, 3, 33, 5, "t"); // long wrapping table on the mezzanine
+  // two conveyor belts crossing the floor
+  box(6, 16, 53, 16, "c"); box(6, 24, 53, 24, "c");
+  // work tables as obstacles
+  for (const [x, y] of [[8, 12], [50, 12], [8, 29], [50, 29], [20, 20], [38, 20], [29, 12], [29, 29], [14, 26], [44, 26]]) box(x, y, x + 1, y, "t");
+  // pillars (brick) for chokepoints
+  for (const [x, y] of [[12, 20], [47, 20], [24, 30], [35, 30], [24, 12], [35, 12]]) set(x, y, "B");
+  set(29, 20, "P"); set(30, 20, "P"); // pedestal (2 tiles wide)
+  g.forEach((row, y) => row.forEach((ch, x) => m.sprite(T[ch], x * 16, y * 16)));
+  m.sprite(items.gift(), 29 * 16 + 8, 19 * 16 + 4);
+  // trees in the corners, item spawns
+  for (const [x, y] of [[1, 1], [W - 3, 1], [1, Hh - 3], [W - 3, Hh - 3]]) m.sprite(tiles.tree(), x * 16, y * 16 - 8);
+  const spawns = [[10, 10], [49, 10], [29, 2], [5, 20], [54, 20], [29, 27], [16, 14], [43, 14], [16, 32], [43, 32]];
+  const itemList = Object.keys(items).filter((k) => k !== "gift");
+  spawns.forEach(([x, y], i) => m.sprite(items[itemList[i % itemList.length]](), x * 16, y * 16));
+  // 25 players: 5 teams x 5, each team clustered near its spawn zone, one carrier
+  const zones = [[3, 12], [52, 12], [3, 27], [52, 27], [27, 32]];
+  zones.forEach(([zx, zy], ti) => { for (let i = 0; i < 5; i++) { const x = zx + ((r() * 5) | 0), y = zy + ((r() * 3) | 0) - 1; m.sprite(player(teamRamp(TEAMS[ti]), { carrier: ti === 0 && i === 0 }), x * 16, y * 16 - 16); } });
+  // a few players mid-field chasing
+  [[28, 21, 1], [31, 22, 2], [27, 19, 3], [33, 18, 4]].forEach(([x, y, t]) => m.sprite(player(teamRamp(TEAMS[t])), x * 16, y * 16 - 16));
+  return m;
+}
+
 const section = (label, items, cols) => ({ buf: P.sheet(items, { cols, gap: 10 }), label, scale: 1 });
 const sheet = P.sheet([
   section("1. master palette + team ramps", [...swatches, ...teamSw], 7),
@@ -188,8 +222,10 @@ const sheet = P.sheet([
   section("4. status icons 8x8", iconSheet, 6),
   section("5. world blocks 16x16 (tree 32x32)", tileSheet, 9),
   section("6. sample scene, 3x (1x map = 224x144)", [{ buf: sample(), scale: 3 }], 1),
+  section("7. workshop mock at 1x: 60x34 tiles = 960x544, 29 players (2x on a 1080p screen)", [{ buf: workshopMock(), scale: 1 }], 1),
 ], { cols: 1, gap: 16 });
 P.save(sheet, path.join(OUT, "style-sheet.png"));
+P.save(workshopMock(), path.join(OUT, "map-workshop-mock.png"));
 
 // individual assets for Unity / phone
 for (const [k, f] of Object.entries(items)) P.save(f(), path.join(OUT, `item_${k}.png`));
