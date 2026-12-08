@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { WebSocketServer, WebSocket } = require('ws');
+const QRCode = require('qrcode');
 
 const palette = ['#e63946', '#2a9d8f', '#e9c46a', '#9b5de5', '#00b4d8', '#f15bb5'];
 const phoneRoot = path.resolve(__dirname, '../phone');
@@ -23,9 +24,16 @@ function createServer() {
         res.writeHead(405, { Allow: 'GET, HEAD' }).end();
         return;
       }
-      if (url.pathname === '/lan') {
+      if (url.pathname === '/lan' || url.pathname === '/qr.png') {
         const ip = Object.values(os.networkInterfaces()).flat().find(i => i && !i.internal && i.family === 'IPv4');
-        const body = JSON.stringify({ url: `http://${ip ? ip.address : '127.0.0.1'}:${server.address().port}` });
+        const joinUrl = `http://${ip ? ip.address : '127.0.0.1'}:${server.address().port}`;
+        if (url.pathname === '/qr.png') {
+          const png = await QRCode.toBuffer(joinUrl, { type: 'png', width: 640, margin: 2 });
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+          res.end(req.method === 'HEAD' ? undefined : png);
+          return;
+        }
+        const body = JSON.stringify({ url: joinUrl });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(req.method === 'HEAD' ? undefined : body);
         return;
