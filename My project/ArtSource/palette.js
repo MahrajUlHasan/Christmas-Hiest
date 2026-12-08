@@ -145,6 +145,36 @@ tiles.tree = () => { const b = buf(32, 32), g = C.green; b.rect(14, 26, 18, 31, 
   b.poly([[16, 1], [17, 3], [19, 3], [17.5, 4.5], [18, 6.5], [16, 5.5], [14, 6.5], [14.5, 4.5], [13, 3], [15, 3]], C.gold[3]); px(b, 16, 4, C.gold[4]);
   return P.selout(b, g[4], g[0]); };
 
+// ---------- props for The Woods and the Christmas Market
+tiles.cobble = () => { const b = buf(16, 16), s = C.stone; b.rect(0, 0, 16, 16, s[2]); for (let y = 0; y < 16; y += 4) { const off = (y / 4) % 2 ? 2 : 0; for (let x = -2; x < 16; x += 5) { b.rect(x + off, y, x + off + 4, y + 3, s[3]); px(b, x + off, y, s[4]); } } speckle(b, C.snow[3], 5, 11); return b; };
+tiles.snow_path = () => { const b = tiles.snow(); speckle(b, C.snow[1], 14, 12); b.blob(5, 6, 2, C.snow[1], 0.7); b.blob(11, 11, 2, C.snow[1], 0.7); return b; };
+tiles.stump = () => { const b = buf(16, 16), w = C.wood; b.blob(8, 7, 6, w[2], 1, 0, 0.7); b.rect(2, 7, 14, 13, w[1]); b.blob(8, 7, 6, w[3], 1, 0, 0.7); b.ring(8, 7, 3.5, 1, w[2], 1, 0.7); b.ring(8, 7, 1.5, 1, w[2], 1, 0.7); b.blob(8, 5, 5, C.snow[3], 0.5, 0, 0.5); return P.selout(b, w[4], w[0]); };
+tiles.bush = () => { const b = buf(16, 16), g = C.green; b.blob(8, 10, 6.5, g[1], 1, 0, 0.75); b.blob(6, 8, 4.5, g[2], 1, 0, 0.8); b.blob(10, 9, 3.5, g[2], 1, 0, 0.8); b.blob(6, 6, 3.5, C.snow[3], 1, 0, 0.5); b.blob(11, 7, 2.5, C.snow[3], 1, 0, 0.5); px(b, 4, 11, C.red[3]); px(b, 10, 12, C.red[3]); px(b, 8, 9, C.red[3]); return P.selout(b, g[4], g[0]); };
+tiles.fence = () => { const b = buf(16, 16), w = C.wood; b.rect(0, 6, 16, 8, w[3]); b.rect(0, 11, 16, 13, w[3]); for (const x of [2, 8, 13]) { b.rect(x, 3, x + 2, 16, w[2]); b.rect(x, 3, x + 2, 4, C.snow[3]); px(b, x, 4, w[3]); } b.rect(0, 6, 16, 7, w[4]); return P.selout(b, w[4], w[0]); };
+tiles.log_pile = () => { const b = buf(16, 16), w = C.wood; for (const [x, y] of [[3, 11], [8, 11], [13, 11], [5.5, 7], [10.5, 7], [8, 3.5]]) { b.blob(x, y, 2.6, w[2]); b.blob(x, y, 1.4, w[4]); px(b, x, y, w[1]); } b.rect(0, 14, 16, 16, C.snow[3]); return P.selout(b, w[4], w[0]); };
+tiles.lamp_post = () => { const b = buf(16, 32), s = C.stone, g = C.gold; b.rect(7, 8, 9, 30, s[1]); b.rect(5, 29, 11, 32, s[1]); b.rect(5, 29, 11, 30, s[3]); b.rect(4, 2, 12, 9, s[1]); b.rect(5, 3, 11, 8, g[3]); b.rect(6, 4, 10, 7, g[4]); b.rect(6, 0, 10, 2, s[2]); b.rect(5, 1, 11, 2, C.snow[3]); b.ring(8, 12, 3, 1, C.green[2]); px(b, 8, 9, C.red[2]); return P.selout(b, s[3], s[0]); };
+tiles.snowman = () => { const b = buf(16, 32), s = C.snow; b.blob(8, 24, 6.5, s[3]); b.blob(8, 13, 4.8, s[3]); b.blob(6, 22, 3, s[4], 0.6); b.blob(6.5, 11.5, 2, s[4], 0.6); b.blob(10, 26, 3, s[2], 0.5); b.rect(5, 5, 11, 6, C.stone[0]); b.rect(6, 1, 10, 5, C.stone[0]); b.rect(5, 15, 11, 18, C.red[2]); b.rect(9, 17, 11, 22, C.red[2]); px(b, 6, 11, C.stone[0]); px(b, 10, 11, C.stone[0]); b.rect(8, 12, 10, 13, C.gold[2]); px(b, 10, 12, C.gold[1]); px(b, 8, 21, C.stone[0]); px(b, 8, 24, C.stone[0]); px(b, 8, 27, C.stone[0]); b.line(2, 18, 1, 14, C.wood[1]); b.line(14, 18, 15, 14, C.wood[1]); return P.selout(b, s[4], C.ice[0]); };
+tiles.candy_pole = () => { const b = buf(16, 32); for (let y = 4; y < 30; y++) { const on = ((y + 0) % 6) < 3; b.rect(6, y, 10, y + 1, on ? C.red[2] : C.snow[4]); px(b, 6, y, on ? C.red[3] : C.snow[4]); px(b, 9, y, on ? C.red[1] : C.snow[2]); } b.blob(8, 3, 2.6, C.gold[3]); px(b, 7, 2, C.gold[4]); b.rect(4, 29, 12, 32, C.snow[3]); b.rect(4, 29, 12, 30, C.snow[4]); return P.selout(b, C.snow[4], C.red[0]); };
+tiles.stall = (awning = "red") => { const b = buf(32, 32), w = C.wood, a = awning === "red" ? C.red : C.green;
+  b.rect(2, 14, 30, 30, w[2]); b.rect(2, 14, 30, 15, w[4]); b.rect(2, 24, 30, 30, w[1]); b.rect(3, 25, 29, 29, w[3]); // counter and front
+  b.rect(1, 2, 31, 12, a[2]); for (let x = 1; x < 31; x += 6) b.rect(x, 2, x + 3, 12, C.snow[3]); b.rect(1, 2, 31, 3, a[3]); for (let x = 1; x < 31; x += 3) b.rect(x, 11, x + 2, 13, x % 6 ? C.snow[3] : a[2]); // striped awning
+  b.rect(2, 12, 4, 25, w[1]); b.rect(28, 12, 30, 25, w[1]); // posts
+  b.rect(0, 0, 32, 2, C.snow[3]); // snow on the roof
+  for (let i = 0; i < 5; i++) { const x = 5 + i * 5; b.rect(x, 17, x + 3, 20, [C.red[2], C.gold[3], C.green[3], C.ice[3], C.red[3]][i]); px(b, x + 1, 16, C.gold[1]); } // goods on the counter
+  b.rect(12, 21, 20, 23, C.gold[4]); b.rect(13, 22, 19, 23, C.gold[2]); // sign
+  return P.selout(b, w[4], w[0]); };
+tiles.stall_green = () => tiles.stall("green");
+tiles.gingerbread = () => { const b = buf(32, 32), w = C.wood, s = C.snow; b.rect(4, 14, 28, 31, w[3]); b.rect(4, 14, 28, 15, w[4]); b.rect(24, 14, 28, 31, w[2]);
+  b.poly([[2, 15], [16, 2], [30, 15]], w[2]); b.poly([[3, 14], [16, 3], [29, 14]], s[3]); b.poly([[6, 14], [16, 6], [26, 14]], w[2]); // roof with icing
+  for (let x = 4; x < 28; x += 4) b.blob(x + 2, 15, 1.6, s[4]); // icing drips
+  b.rect(13, 22, 19, 31, C.red[2]); b.rect(14, 23, 18, 31, C.red[1]); px(b, 17, 27, C.gold[3]); // door
+  b.rect(7, 19, 11, 23, C.gold[4]); b.rect(21, 19, 25, 23, C.gold[4]); b.rect(9, 19, 10, 23, w[2]); b.rect(23, 19, 24, 23, w[2]); b.rect(7, 21, 11, 22, w[2]); b.rect(21, 21, 25, 22, w[2]); // windows
+  for (const [x, y, c] of [[6, 17, C.red[3]], [12, 17, C.green[4]], [20, 17, C.ice[3]], [26, 17, C.red[3]], [16, 26, C.green[4]]]) px(b, x, y, c); // gumdrops
+  return P.selout(b, w[4], w[0]); };
+tiles.wreath = () => { const b = buf(16, 16), g = C.green; b.ring(8, 8, 3.5, 2.6, g[2]); b.ring(8, 8, 3.5, 2.6, g[3], 0.4); b.ring(8, 8, 3.5, 2.6, g[1], 0.25); for (const [x, y] of [[4, 6], [11, 5], [12, 11], [5, 12], [8, 3]]) px(b, x, y, C.red[3]); b.rect(6, 12, 10, 14, C.red[2]); px(b, 5, 13, C.red[3]); px(b, 10, 13, C.red[3]); return P.selout(b, g[4], g[0]); };
+tiles.pine_small = () => { const b = buf(16, 24), g = C.green; b.rect(7, 20, 9, 24, C.wood[1]); for (const [cy, r] of [[20, 6.5], [14, 5], [8, 3.5]]) { b.poly([[8, cy - r * 1.2], [8 + r, cy], [8 - r, cy]], g[1]); b.poly([[8, cy - r * 1.2], [8 + r * 0.5, cy - 1], [7, cy - 1]], g[2]); b.line(8 - r + 1, cy - 1, 8 + r - 1, cy - 1, C.snow[3]); } return P.selout(b, g[4], g[0]); };
+tiles.pond_edge = () => { const b = tiles.snow(); b.rect(0, 10, 16, 16, C.ice[3]); b.rect(0, 10, 16, 11, C.ice[4]); b.rect(0, 9, 16, 10, C.snow[1]); return b; };
+
 // status icons 8x8
 const icons = {};
 icons.stunned = () => { const b = buf(8, 8); for (const [x, y] of [[1, 2], [6, 1], [4, 6]]) { px(b, x, y, C.gold[3]); px(b, x - 1, y, C.gold[2]); px(b, x + 1, y, C.gold[2]); px(b, x, y - 1, C.gold[2]); px(b, x, y + 1, C.gold[2]); } return b; };

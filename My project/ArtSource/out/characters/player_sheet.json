@@ -1,0 +1,87 @@
+{
+  "frameWidth": 16,
+  "frameHeight": 32,
+  "columns": 4,
+  "pixelsPerUnit": 16,
+  "pivotX": 0.5,
+  "pivotY": 0.0625,
+  "clips": [
+    {
+      "name": "idle_down",
+      "row": 0,
+      "frames": 2,
+      "fps": 2,
+      "loop": true
+    },
+    {
+      "name": "idle_up",
+      "row": 1,
+      "frames": 2,
+      "fps": 2,
+      "loop": true
+    },
+    {
+      "name": "idle_side",
+      "row": 2,
+      "frames": 2,
+      "fps": 2,
+      "loop": true
+    },
+    {
+      "name": "walk_down",
+      "row": 3,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    {
+      "name": "walk_up",
+      "row": 4,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    {
+      "name": "walk_side",
+      "row": 5,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    {
+      "name": "dash_down",
+      "row": 6,
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    {
+      "name": "dash_up",
+      "row": 7,
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    {
+      "name": "dash_side",
+      "row": 8,
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    {
+      "name": "stunned",
+      "row": 9,
+      "frames": 2,
+      "fps": 4,
+      "loop": true
+    },
+    {
+      "name": "frozen",
+      "row": 10,
+      "frames": 1,
+      "fps": 1,
+      "loop": true
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 880172096e685f043b2da7f73c41283f, type: 3}
+  m_Name: t2
+  m_EditorClassIdentifier: Assembly-CSharp::Heist.CharacterSheet
+  teamId: t2
+  clips:
+  - name: idle_down
+    frames:
+    - {fileID: 711030831, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -1117382374, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 2
+    loop: 1
+  - name: idle_up
+    frames:
+    - {fileID: -588020446, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -630437900, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 2
+    loop: 1
+  - name: idle_side
+    frames:
+    - {fileID: -1252521688, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -562357568, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 2
+    loop: 1
+  - name: walk_down
+    frames:
+    - {fileID: -154991102, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: 65298520, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -165401120, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: 1374852709, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 8
+    loop: 1
+  - name: walk_up
+    frames:
+    - {fileID: -682088837, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -960658506, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: 536135929, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -2015220575, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 8
+    loop: 1
+  - name: walk_side
+    frames:
+    - {fileID: -39473604, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: 836468319, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -1516969841, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -545334541, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 8
+    loop: 1
+  - name: dash_down
+    frames:
+    - {fileID: -1047288700, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 1
+    loop: 0
+  - name: dash_up
+    frames:
+    - {fileID: -648917044, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 1
+    loop: 0
+  - name: dash_side
+    frames:
+    - {fileID: 318438489, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 1
+    loop: 0
+  - name: stunned
+    frames:
+    - {fileID: -1238876698, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    - {fileID: -648828660, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 4
+    loop: 1
+  - name: frozen
+    frames:
+    - {fileID: 1742422958, guid: 87dd1fbce1ebd654296d308ace357203, type: 3}
+    fps: 1
+    loop: 1
