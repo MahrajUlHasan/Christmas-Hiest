@@ -18,8 +18,39 @@ async function main() {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const port = server.address().port;
-    async function connect(role) {
-      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=${role}`);
+    async function createRoom() {
+      const response = await fetch(`http://127.0.0.1:${port}/rooms`, { method: 'POST' });
+      assert.equal(response.status, 200);
+      const { code } = await response.json();
+      assert.match(code, /^[A-Z]{4}$/);
+      return code;
+    }
+    const roomA = await createRoom();
+    const roomB = await createRoom();
+    await check('GET /rooms/<code> validates existing and missing rooms', async () => {
+      assert.equal((await fetch(`http://127.0.0.1:${port}/rooms/${roomA}`)).status, 200);
+      assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/rooms/${roomA}`)).json(), { ok: true });
+      assert.equal((await fetch(`http://127.0.0.1:${port}/rooms/ZZZZ`)).status, 404);
+    });
+    await check('ws without room or with unknown room gets no_such_room', async () => {
+      for (const query of ['', '&room=ZZZZ']) {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=player${query}`);
+        const [frame] = await once(ws, 'message');
+        assert.deepEqual(JSON.parse(frame.toString()), { type: 'error', code: 'no_such_room', msg: 'That room does not exist.' });
+        await once(ws, 'close');
+      }
+    });
+    await check('qr.png encodes join URL, with room when given', async () => {
+      for (const path of ['/qr.png', `/qr.png?room=${roomA}`]) {
+        const response = await fetch(`http://127.0.0.1:${port}${path}`);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('content-type'), 'image/png');
+        const body = Buffer.from(await response.arrayBuffer());
+        assert.equal(body.subarray(1, 4).toString('ascii'), 'PNG');
+      }
+    });
+    async function connect(role, room = roomA) {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=${role}&room=${room}`);
       const messages = [];
       ws.on('message', data => messages.push(JSON.parse(data.toString())));
       clients.push(ws);
@@ -72,6 +103,8 @@ async function main() {
       a.send({ type: 'hello', name: '' });
       await a.wait('error', m => m.code === 'bad_name');
     });
+    const hostB = await connect('viewer', roomB);
+    const markB = hostB.mark();
     host.send({ type: 'host_start', durationSec: 16 });
     await host.wait('game_state', m => m.phase === 'playing');
     await check('neutral steal changes holder and starts five-second grace', async () => {
@@ -89,6 +122,19 @@ async function main() {
       assert.equal(host.messages.slice(mark).some(m => m.type === 'steal_attempt' || m.type === 'holder_change'), false);
       a.send({ type: 'join_team', teamId: teamB.id });
       await a.wait('error', m => m.code === 'lobby_closed');
+    });
+    await check('room B is isolated from room A steal and start', async () => {
+      assert.equal(hostB.messages.slice(markB).length, 0);
+      const stateB = hostB.messages.find(m => m.type === 'game_state');
+      assert.equal(stateB.phase, 'lobby');
+      const cb = await connect('player', roomB);
+      cb.send({ type: 'steal' });
+      await cb.wait('error', m => m.code === 'bad_name');
+      cb.send({ type: 'hello', name: 'Carol' });
+      const lobbyB = await cb.wait('lobby_state', m => m.players.some(p => p.name === 'Carol'));
+      cb.send({ type: 'steal' });
+      await cb.wait('error', m => m.code === 'not_playing');
+      assert.equal(lobbyB.players.length, 1);
     });
     const initial = await host.wait('game_state', m => m.holder?.name === 'Alice');
     await sleep(Math.max(0, initial.graceUntilMs - Date.now() + 30));

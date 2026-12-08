@@ -1,12 +1,26 @@
-# Christmas Heist — Protocol (contract v1)
+# Christmas Heist — Protocol (contract v2)
 
 This file is the only shared file between Amir's side (`server/`, `phone/`) and
 Hasan's side (`My project/`). **Changing it requires both owners.**
 
-Two connections exist:
+## Rooms
 
-- **Player** — a phone browser. `ws://<host>:3000/ws?role=player`
-- **Viewer** — the Unity scene on the laptop. `ws://localhost:3000/ws?role=viewer`
+The server hosts many independent rooms (one per party). A room is identified
+by a 4-letter uppercase code, e.g. `XMAS`.
+
+- `POST /rooms` → `{"code": "XMAS"}` — create a room (the big screen does this).
+- `GET /rooms/<code>` → `{"ok": true}` or 404 — used by the join screen to
+  validate a code before connecting.
+
+## Connections
+
+- **Player** — `ws[s]://<host>:<port>/ws?role=player&room=CODE`
+- **Viewer** — `ws[s]://<host>:<port>/ws?role=viewer&room=CODE`
+
+Unknown/missing room code → server closes the socket (or sends
+`{"type":"error","code":"no_such_room","msg":"..."}` then closes).
+All state below is scoped to the room the connection joined. Viewers in a room
+are also that room's host (they may send `host_start`/`host_reset`).
 
 All messages are JSON text frames: `{"type": "...", ...}`.
 Timers are seconds as numbers (may be fractional). All times are server time.
@@ -69,5 +83,5 @@ cycled.
 ## Error frames
 
 `{"type":"error","code":"...", "msg":"..."}` — codes: `bad_name`, `team_exists`,
-`no_such_team`, `lobby_closed`, `not_playing`, `not_holder_team`.
+`no_such_team`, `no_such_room`, `lobby_closed`, `not_playing`, `not_holder_team`.
 Client should show `msg` as a toast.

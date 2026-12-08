@@ -4,64 +4,43 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
+const dgram = require('node:dgram');
+const crypto = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const QRCode = require('qrcode');
 
 const palette = ['#e63946', '#2a9d8f', '#e9c46a', '#9b5de5', '#00b4d8', '#f15bb5'];
 const phoneRoot = path.resolve(__dirname, '../phone');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const IDLE_ROOM_MS = 15 * 60 * 1000;
 
-function createServer() {
+// IP of the interface that routes to the internet (the real LAN adapter).
+// UDP connect sends no packets; it just asks the OS which local IP it would use.
+function lanIp() {
+  return new Promise(resolve => {
+    const sock = dgram.createSocket('udp4');
+    sock.on('error', () => resolve(fallbackIp()));
+    sock.connect(53, '192.0.2.1', () => {
+      const addr = sock.address();
+      sock.close();
+      resolve(addr && addr.address ? addr.address : fallbackIp());
+    });
+  });
+}
+function fallbackIp() {
+  const ip = Object.values(os.networkInterfaces()).flat().find(i => i && !i.internal && i.family === 'IPv4');
+  return ip ? ip.address : '127.0.0.1';
+}
+
+function createRoom(code) {
+  const room = { code, sockets: new Set(), emptySince: Date.now() };
   let phase = 'lobby', teams = [], holder = null, steal = null;
   let graceUntilMs = 0, timerEndsAtMs = 0;
   let defendTimeout, endTimeout, tickInterval;
   const players = new Map();
   const cooldowns = new Map();
-  const server = http.createServer(async (req, res) => {
-    try {
-      const url = new URL(req.url, 'http://localhost');
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        res.writeHead(405, { Allow: 'GET, HEAD' }).end();
-        return;
-      }
-      if (url.pathname === '/lan' || url.pathname === '/qr.png') {
-        const ip = Object.values(os.networkInterfaces()).flat().find(i => i && !i.internal && i.family === 'IPv4');
-        const joinUrl = `http://${ip ? ip.address : '127.0.0.1'}:${server.address().port}`;
-        if (url.pathname === '/qr.png') {
-          const png = await QRCode.toBuffer(joinUrl, { type: 'png', width: 640, margin: 2 });
-          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
-          res.end(req.method === 'HEAD' ? undefined : png);
-          return;
-        }
-        const body = JSON.stringify({ url: joinUrl });
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(req.method === 'HEAD' ? undefined : body);
-        return;
-      }
-      let relative = decodeURIComponent(url.pathname);
-      if (relative === '/') relative = '/index.html';
-      if (relative === '/host') relative = '/host.html';
-      const file = path.resolve(phoneRoot, '.' + relative);
-      if (!file.startsWith(phoneRoot + path.sep)) {
-        res.writeHead(403).end();
-        return;
-      }
-      // Resolve symlinks too: static requests must never escape phone/.
-      const real = await fs.realpath(file);
-      if (!real.startsWith(phoneRoot + path.sep)) {
-        res.writeHead(403).end();
-        return;
-      }
-      const body = await fs.readFile(real);
-      res.writeHead(200, { 'Content-Type': mime[path.extname(real)] || 'application/octet-stream' });
-      res.end(req.method === 'HEAD' ? undefined : body);
-    } catch (error) {
-      res.writeHead(error instanceof URIError ? 400 : ['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code) ? 404 : 500).end();
-    }
-  });
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
   const send = (ws, message) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
-  const broadcast = message => { for (const ws of wss.clients) send(ws, message); };
+  const broadcast = message => { for (const ws of room.sockets) send(ws, message); };
   const error = (ws, code, msg) => send(ws, { type: 'error', code, msg });
   const lobby = () => ({ type: 'lobby_state', players: [...players.values()].map(({ name, teamId }) => ({ name, teamId })), teams, phase });
   const state = () => ({ type: 'game_state', phase, teams, holder, steal: steal && { attackerName: steal.attackerName, attackerTeamId: steal.attackerTeamId, defendUntilMs: steal.defendUntilMs }, cooldowns: Object.fromEntries(cooldowns), graceUntilMs, timerEndsAtMs, serverNowMs: Date.now() });
@@ -105,13 +84,7 @@ function createServer() {
       finish();
     } else if (steal && now >= steal.defendUntilMs) resolveSteal(true, steal.defendUntilMs);
   }
-  server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url, 'http://localhost');
-    const role = url.searchParams.get('role');
-    if (url.pathname !== '/ws' || !['player', 'viewer'].includes(role)) { socket.destroy(); return; }
-    wss.handleUpgrade(req, socket, head, ws => { ws.role = role; wss.emit('connection', ws); });
-  });
-  wss.on('connection', ws => {
+  room.onConnection = ws => {
     advance(Date.now());
     send(ws, lobby());
     send(ws, state());
@@ -188,8 +161,110 @@ function createServer() {
       broadcast({ type: 'steal_attempt', ...steal }); broadcast(state());
       defendTimeout = setTimeout(() => advance(Date.now()), 2000);
     });
+  };
+  room.close = () => { clearTimers(); for (const ws of room.sockets) ws.terminate(); };
+  return room;
+}
+
+function createServer() {
+  const rooms = new Map();
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (req.method === 'POST' && url.pathname === '/rooms') {
+        let code;
+        do { code = Array.from(crypto.randomBytes(4), b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[b % 26]).join(''); }
+        while (rooms.has(code));
+        rooms.set(code, createRoom(code));
+        const body = JSON.stringify({ code });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(body);
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+        return;
+      }
+      const roomMatch = url.pathname.match(/^\/rooms\/([A-Za-z]{4})$/);
+      if (roomMatch) {
+        if (!rooms.has(roomMatch[1].toUpperCase())) { res.writeHead(404).end(); return; }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ ok: true }));
+        return;
+      }
+      if (url.pathname === '/lan' || url.pathname === '/qr.png') {
+        const ip = await lanIp();
+        const joinUrl = `http://${ip}:${server.address().port}`;
+        if (url.pathname === '/qr.png') {
+          const roomParam = url.searchParams.get('room');
+          const target = roomParam ? `${joinUrl}/?room=${encodeURIComponent(roomParam)}` : joinUrl;
+          const png = await QRCode.toBuffer(target, { type: 'png', width: 640, margin: 2 });
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+          res.end(req.method === 'HEAD' ? undefined : png);
+          return;
+        }
+        const body = JSON.stringify({ url: joinUrl });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(req.method === 'HEAD' ? undefined : body);
+        return;
+      }
+      let relative = decodeURIComponent(url.pathname);
+      if (relative === '/') relative = '/index.html';
+      if (relative === '/host') relative = '/host.html';
+      const file = path.resolve(phoneRoot, '.' + relative);
+      if (!file.startsWith(phoneRoot + path.sep)) {
+        res.writeHead(403).end();
+        return;
+      }
+      // Resolve symlinks too: static requests must never escape phone/.
+      const real = await fs.realpath(file);
+      if (!real.startsWith(phoneRoot + path.sep)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const body = await fs.readFile(real);
+      res.writeHead(200, { 'Content-Type': mime[path.extname(real)] || 'application/octet-stream' });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    } catch (error) {
+      res.writeHead(error instanceof URIError ? 400 : ['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code) ? 404 : 500).end();
+    }
   });
-  server.on('close', () => { clearTimers(); wss.close(); });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
+  const send = (ws, message) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url, 'http://localhost');
+    const role = url.searchParams.get('role');
+    if (url.pathname !== '/ws' || !['player', 'viewer'].includes(role)) { socket.destroy(); return; }
+    const code = url.searchParams.get('room');
+    const room = code && rooms.get(code.toUpperCase());
+    wss.handleUpgrade(req, socket, head, ws => {
+      if (!room) {
+        send(ws, { type: 'error', code: 'no_such_room', msg: 'That room does not exist.' });
+        ws.close();
+        return;
+      }
+      ws.role = role; ws.room = room;
+      room.sockets.add(ws); room.emptySince = null;
+      ws.on('close', () => {
+        room.sockets.delete(ws);
+        if (room.sockets.size === 0) room.emptySince = Date.now();
+      });
+      wss.emit('connection', ws, room);
+    });
+  });
+  wss.on('connection', (ws, room) => room.onConnection(ws));
+  // Delete rooms that have had no connections for over 15 minutes.
+  const sweeper = setInterval(() => {
+    const now = Date.now();
+    for (const [code, room] of rooms) {
+      if (room.sockets.size === 0 && room.emptySince !== null && now - room.emptySince > IDLE_ROOM_MS) {
+        room.close();
+        rooms.delete(code);
+      }
+    }
+  }, 60 * 1000);
+  sweeper.unref();
+  server.on('close', () => { clearInterval(sweeper); for (const room of rooms.values()) room.close(); rooms.clear(); wss.close(); });
   return server;
 }
 

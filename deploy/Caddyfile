@@ -1,0 +1,11 @@
+# Christmas Heist — Caddy reverse proxy.
+# Replace the domain with YOUR free DuckDNS subdomain (https://www.duckdns.org).
+# Caddy auto-issues and renews the Let's Encrypt cert -> wss:// + https:// on 443.
+
+christmasheist.duckdns.org
+
+reverse_proxy 127.0.0.1:3000 {
+	# WebSocket upgrade is handled automatically by Caddy.
+	header_up Host {host}
+	header_up X-Real-IP {remote_host}
+}
