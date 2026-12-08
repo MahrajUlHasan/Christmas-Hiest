@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Heist
+{
+    /// One item slot per player. Use() runs the effect from ItemEffects.
+    public class PlayerInventory : MonoBehaviour
+    {
+        public string itemId;
+        public event Action Changed;
+        public bool HasItem => !string.IsNullOrEmpty(itemId);
+
+        public bool Give(string id)
+        {
+            if (HasItem) return false;
+            itemId = id; Changed?.Invoke();
+            MatchManager.Instance?.RaiseEvent("item_pickup", $"{GetComponent<PlayerController>().playerName} picked up {ItemCatalog.Instance.Get(id)?.displayName}");
+            return true;
+        }
+
+        public bool Use()
+        {
+            if (!HasItem) return false;
+            var pc = GetComponent<PlayerController>();
+            if (!pc.GetComponent<PlayerStatus>().CanAct) return false;
+            var def = ItemCatalog.Instance.Get(itemId);
+            if (def != null && def.carrierOnly && !pc.Carrying) return false;
+            var id = itemId; itemId = null; Changed?.Invoke();
+            ItemEffects.Use(id, pc);
+            MatchManager.Instance?.RaiseEvent("item_use", $"{pc.playerName} used {def?.displayName}");
+            return true;
+        }
+    }
+
+    /// An item lying on the map. Walk over it with an empty slot to take it.
+    public class ItemPickup : MonoBehaviour
+    {
+        public string itemId;
+        public ItemSpawner spawner;
+        float _t;
+
+        public static ItemPickup Spawn(string id, Vector2 pos, ItemSpawner spawner)
+        {
+            var go = new GameObject("Item_" + id);
+            go.transform.position = pos;
+            go.layer = LayerMask.NameToLayer("Zones");
+            var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = ItemCatalog.Instance.Get(id)?.sprite; sr.sortingOrder = 5;
+            var col = go.AddComponent<CircleCollider2D>(); col.isTrigger = true; col.radius = 0.45f;
+            var p = go.AddComponent<ItemPickup>(); p.itemId = id; p.spawner = spawner;
+            return p;
+        }
+
+        void Update() { _t += Time.deltaTime; transform.localScale = Vector3.one * (1f + Mathf.Sin(_t * 3f) * 0.06f); }
+
+        void OnTriggerEnter2D(Collider2D other) { Take(other); }
+        void OnTriggerStay2D(Collider2D other) { Take(other); }
+        void Take(Collider2D other)
+        {
+            var inv = other.GetComponentInParent<PlayerInventory>();
+            if (inv == null || !inv.Give(itemId)) return;
+            spawner?.OnTaken(this);
+            Destroy(gameObject);
+        }
+    }
+
+    /// Every 12 s one random empty spawn point gets a random item; max 6 on the map. Uses MapInfo.itemSpawns.
+    public class ItemSpawner : MonoBehaviour
+    {
+        public float interval = 12f;
+        public int maxOnMap = 6;
+        public int seed = 1234;
+        readonly Dictionary<int, ItemPickup> _occupied = new();
+        System.Random _rng;
+        float _next;
+        MapInfo _map;
+
+        public void Begin(MapInfo map, bool initialBurst = true)
+        {
+            _map = map; _rng = new System.Random(seed); _next = Time.time + interval;
+            foreach (var p in _occupied.Values) if (p != null) Destroy(p.gameObject);
+            _occupied.Clear();
+            if (initialBurst) for (int i = 0; i < 3; i++) SpawnOne();
+            enabled = true;
+        }
+
+        public void Stop() { enabled = false; foreach (var p in _occupied.Values) if (p != null) Destroy(p.gameObject); _occupied.Clear(); }
+
+        void Update()
+        {
+            if (_map == null || MatchManager.Instance == null || MatchManager.Instance.phase != "playing") return;
+            if (Time.time < _next) return;
+            _next = Time.time + interval;
+            SpawnOne();
+        }
+
+        void SpawnOne()
+        {
+            if (_occupied.Count >= maxOnMap || _map.itemSpawns.Count == 0) return;
+            var free = Enumerable.Range(0, _map.itemSpawns.Count).Where(i => !_occupied.ContainsKey(i)).ToList();
+            if (free.Count == 0) return;
+            int idx = free[_rng.Next(free.Count)];
+            var item = ItemCatalog.Instance.Roll(_rng);
+            _occupied[idx] = ItemPickup.Spawn(item.id, _map.itemSpawns[idx], this);
+        }
+
+        public void OnTaken(ItemPickup p)
+        {
+            foreach (var kv in _occupied.Where(kv => kv.Value == p).ToList()) _occupied.Remove(kv.Key);
+        }
+    }
+}

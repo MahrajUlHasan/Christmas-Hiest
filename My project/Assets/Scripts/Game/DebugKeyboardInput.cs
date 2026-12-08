@@ -28,7 +28,8 @@ namespace Heist
             if (k.digit3Key.wasPressedThisFrame) _st.Add(StatusKind.sped, 4f);
             if (k.digit4Key.wasPressedThisFrame) _st.Add(StatusKind.reversed, 3f);
             if (k.digit5Key.wasPressedThisFrame) _st.Add(StatusKind.shielded, 6f);
-            if (k.gKey.wasPressedThisFrame) _pc.Carrying = !_pc.Carrying;
+            if (k.eKey.wasPressedThisFrame) GetComponent<PlayerInventory>()?.Use();
+            if (k.qKey.wasPressedThisFrame) MatchManager.Instance?.Pass(_pc);
         }
     }
 }

@@ -9,7 +9,7 @@ namespace Heist.EditorTools
     public static class CharacterSheetBuilder
     {
         const string Dir = "Assets/Sprites/Characters";
-        const string OutDir = "Assets/Sprites/Characters/Sheets";
+        const string OutDir = "Assets/Resources/Sheets";
 
         [System.Serializable] class ClipDef { public string name; public int row; public int frames; public float fps; public bool loop; }
         [System.Serializable] class Manifest { public int frameWidth; public int frameHeight; public int columns; public float pivotX; public float pivotY; public ClipDef[] clips; }

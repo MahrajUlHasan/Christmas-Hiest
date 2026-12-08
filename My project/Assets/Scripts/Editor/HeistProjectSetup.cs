@@ -13,6 +13,7 @@ namespace Heist.EditorTools
         [MenuItem("Heist/1. Setup Project")]
         public static void Setup()
         {
+            PlayerSettings.runInBackground = true; // keep the match running while the editor is unfocused (MCP-driven tests)
             AddLayers();
             SetupPhysics();
             SetupRendering();
@@ -78,7 +79,8 @@ namespace Heist.EditorTools
         [MenuItem("Heist/2. Build Player Prefab")]
         public static void BuildPlayerPrefab()
         {
-            const string path = "Assets/Prefabs/Player.prefab";
+            const string path = "Assets/Resources/Player.prefab";
+            System.IO.Directory.CreateDirectory("Assets/Resources");
             var go = new GameObject("Player");
             go.layer = LayerMask.NameToLayer("PlayersGround");
             var rb = go.AddComponent<Rigidbody2D>();
@@ -86,6 +88,7 @@ namespace Heist.EditorTools
             var col = go.AddComponent<CircleCollider2D>();
             col.radius = 0.3f; col.offset = new Vector2(0, 0.35f); // feet area only, so heads can overlap in a crowd
             go.AddComponent<PlayerStatus>();
+            go.AddComponent<PlayerInventory>();
             var pc = go.AddComponent<PlayerController>();
 
             var visual = new GameObject("Visual");
@@ -94,7 +97,7 @@ namespace Heist.EditorTools
             var sr = visual.AddComponent<SpriteRenderer>();
             sr.sortingOrder = 10;
             var anim = visual.AddComponent<SpriteAnimator>();
-            anim.sheet = AssetDatabase.LoadAssetAtPath<CharacterSheet>("Assets/Sprites/Characters/Sheets/t1.asset");
+            anim.sheet = AssetDatabase.LoadAssetAtPath<CharacterSheet>("Assets/Resources/Sheets/t1.asset");
             pc.anim = anim; pc.visual = visual.transform;
 
             var gift = new GameObject("Gift");

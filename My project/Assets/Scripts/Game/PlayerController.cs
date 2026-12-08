@@ -49,6 +49,9 @@ namespace Heist
             if (anim == null) anim = GetComponentInChildren<SpriteAnimator>();
         }
 
+        void OnEnable() { MatchManager.Instance?.Register(this); }
+        void OnDisable() { MatchManager.Instance?.Unregister(this); }
+
         // ---- input (called by HeistClient / DebugKeyboardInput)
         public void SetMove(Vector2 move)
         {
@@ -69,6 +72,29 @@ namespace Heist
 
         /// Called by zones (conveyor) every physics step they overlap.
         public void AddPush(Vector2 v) => _externalPush += v;
+
+        Vector2 _knock;
+        /// Shove the player `distance` units along `dir` over ~0.2 s (steal recoil, dash shove, shield block).
+        public void Knockback(Vector2 dir, float distance)
+        {
+            if (dir.sqrMagnitude < 0.001f) dir = -Facing;
+            _knock = dir.normalized * (distance / 0.2f);
+            _dashUntil = 0; // a hit ends a dash
+        }
+
+        /// Teleport-ish pull used by the candy cane hook: moves the body, keeps physics happy.
+        public void PullTo(Vector2 target) { _rb.position = target; _knock = Vector2.zero; }
+
+        void OnCollisionEnter2D(Collision2D c)
+        {
+            var other = c.collider.GetComponentInParent<PlayerController>();
+            if (other != null) MatchManager.Instance?.OnPlayersTouch(this, other);
+        }
+        void OnCollisionStay2D(Collision2D c)
+        {
+            var other = c.collider.GetComponentInParent<PlayerController>();
+            if (other != null) MatchManager.Instance?.OnPlayersTouch(this, other);
+        }
         public void SetSpeedMultiplier(float m) => _speedMul = m;
 
         void FixedUpdate()
@@ -92,6 +118,11 @@ namespace Heist
             }
             else target = move * speed;
 
+            if (_knock.sqrMagnitude > 0.01f)
+            {
+                target = _knock; a = 1000f;
+                _knock = Vector2.MoveTowards(_knock, Vector2.zero, (_knock.magnitude / 0.2f) * Time.fixedDeltaTime);
+            }
             var v = Vector2.MoveTowards(_rb.linearVelocity, target + _externalPush, a * Time.fixedDeltaTime);
             _rb.linearVelocity = v;
             _externalPush = Vector2.zero;
