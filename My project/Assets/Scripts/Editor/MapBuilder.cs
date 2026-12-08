@@ -238,12 +238,30 @@ namespace Heist.EditorTools
             return go;
         }
 
-        static void AddToBuildSettings(string scenePath)
+        public static void AddToBuildSettings(string scenePath, bool first = false)
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             scenes.RemoveAll(s => s.path == scenePath || s.path.Contains("GetStarted"));
-            scenes.Add(new EditorBuildSettingsScene(scenePath, true));
+            if (first) scenes.Insert(0, new EditorBuildSettingsScene(scenePath, true)); else scenes.Add(new EditorBuildSettingsScene(scenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        /// The boot scene: camera + HeistClient (creates the room, connects) + LobbyUI (code, QR, URL).
+        [MenuItem("Heist/5. Build Lobby Scene")]
+        public static void BuildLobby()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var cam = new GameObject("Main Camera").AddComponent<Camera>();
+            cam.tag = "MainCamera"; cam.orthographic = true; cam.orthographicSize = 17; cam.transform.position = new Vector3(0, 0, -10);
+            cam.backgroundColor = new Color(0.05f, 0.04f, 0.12f); cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            var boot = new GameObject("Bootstrap"); boot.AddComponent<Heist.Net.HeistClient>();
+            new GameObject("LobbyUI").AddComponent<Heist.Net.LobbyUI>();
+            Directory.CreateDirectory(ScenesDir);
+            var path = $"{ScenesDir}/Lobby.unity";
+            EditorSceneManager.SaveScene(scene, path);
+            AddToBuildSettings(path, true);
+            Debug.Log("Heist: built Lobby scene -> " + path);
         }
     }
 }

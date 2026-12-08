@@ -22,7 +22,7 @@ namespace Heist
 
         void Awake()
         {
-            Instance = this;
+            Instance = this; DontDestroyOnLoad(gameObject);
             _music = gameObject.AddComponent<AudioSource>(); _music.loop = true; _music.volume = musicVolume;
             _sfx = gameObject.AddComponent<AudioSource>(); _sfx.volume = sfxVolume;
         }

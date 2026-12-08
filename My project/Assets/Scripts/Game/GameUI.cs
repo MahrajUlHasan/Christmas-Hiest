@@ -29,7 +29,7 @@ namespace Heist
             return go.AddComponent<GameUI>();
         }
 
-        void Awake() { Instance = this; Build(); }
+        void Awake() { Instance = this; DontDestroyOnLoad(gameObject); Build(); }
 
         void Start()
         {
@@ -94,6 +94,7 @@ namespace Heist
         void Update()
         {
             var mm = MatchManager.Instance; if (mm == null) return;
+            _canvas.enabled = mm.phase != "lobby"; // the Lobby scene has its own screen
             if (mm.phase == "playing" || mm.phase == "over")
             {
                 float left = mm.TimeLeft; int sec = Mathf.CeilToInt(left);

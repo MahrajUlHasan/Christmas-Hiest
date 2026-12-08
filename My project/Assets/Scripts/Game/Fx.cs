@@ -12,7 +12,7 @@ namespace Heist
         public static Fx Ensure()
         {
             if (_i != null) return _i;
-            var go = new GameObject("Fx"); _i = go.AddComponent<Fx>();
+            var go = new GameObject("Fx"); _i = go.AddComponent<Fx>(); DontDestroyOnLoad(go);
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false); tex.filterMode = FilterMode.Point;
             tex.SetPixels(new[] { Color.white, Color.white, Color.white, Color.white }); tex.Apply();
             _square = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 16f);

@@ -69,7 +69,8 @@ namespace Heist
 
         public void ResetMatch(MapInfo map)
         {
-            if (gift != null) gift.PlaceNeutral(map.pedestal);
+            if (gift != null && map != null) gift.PlaceNeutral(map.pedestal);
+            players.Clear();
             overtime = false; SetPhase("lobby");
         }
 
