@@ -1,0 +1,7 @@
+{
+  "maps": [
+    { "id": "workshop", "name": "Santa's Workshop", "desc": "Conveyor belts push you around the middle. A mezzanine overlooks the gift.", "thumb": "map_workshop.png" },
+    { "id": "frozen_pond", "name": "Frozen Pond", "desc": "Icy open center, snow forts in the corners. Everyone slides.", "thumb": "map_frozen_pond.png" },
+    { "id": "rooftops", "name": "Rooftops", "desc": "Narrow planks between roofs. Fall off and it's a long walk back.", "thumb": "map_rooftops.png" }
+  ]
+}

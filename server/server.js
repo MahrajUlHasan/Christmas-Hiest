@@ -8,14 +8,17 @@ const dgram = require('node:dgram');
 const crypto = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const QRCode = require('qrcode');
-
+const mapIds = new Set(require('../shared/maps.json').maps.map(map => map.id));
 const palette = ['#e63946', '#2a9d8f', '#e9c46a', '#9b5de5', '#00b4d8', '#f15bb5'];
 const phoneRoot = path.resolve(__dirname, '../phone');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const IDLE_ROOM_MS = 15 * 60 * 1000;
+const relayTypes = new Set(['map_list', 'phase', 'timer', 'holder_change', 'player_state', 'event', 'stats_update', 'game_over', 'game_state']);
+const inputTypes = new Set(['input', 'dash', 'use_item', 'pass']);
+const send = (ws, message) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
+const error = (ws, code, msg) => send(ws, { type: 'error', code, msg });
 
-// IP of the interface that routes to the internet (the real LAN adapter).
-// UDP connect sends no packets; it just asks the OS which local IP it would use.
+// UDP connect sends no packets; it asks the OS which local interface it would use.
 function lanIp() {
   return new Promise(resolve => {
     const sock = dgram.createSocket('udp4');
@@ -34,135 +37,179 @@ function fallbackIp() {
 
 function createRoom(code) {
   const room = { code, sockets: new Set(), emptySince: Date.now() };
-  let phase = 'lobby', teams = [], holder = null, steal = null;
-  let graceUntilMs = 0, timerEndsAtMs = 0;
-  let defendTimeout, endTimeout, tickInterval;
   const players = new Map();
-  const cooldowns = new Map();
-  const send = (ws, message) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
-  const broadcast = message => { for (const ws of room.sockets) send(ws, message); };
-  const error = (ws, code, msg) => send(ws, { type: 'error', code, msg });
-  const lobby = () => ({ type: 'lobby_state', players: [...players.values()].map(({ name, teamId }) => ({ name, teamId })), teams, phase });
-  const state = () => ({ type: 'game_state', phase, teams, holder, steal: steal && { attackerName: steal.attackerName, attackerTeamId: steal.attackerTeamId, defendUntilMs: steal.defendUntilMs }, cooldowns: Object.fromEntries(cooldowns), graceUntilMs, timerEndsAtMs, serverNowMs: Date.now() });
-  const snapshots = () => { broadcast(lobby()); broadcast(state()); };
-  const timer = () => broadcast({ type: 'timer', endsAtMs: timerEndsAtMs, serverNowMs: Date.now() });
-  function clearTimers() { clearTimeout(defendTimeout); clearTimeout(endTimeout); clearInterval(tickInterval); }
-  function cooldown(name, untilMs) { broadcast({ type: 'cooldown', name, untilMs }); }
-  function changeHolder(teamId, name, now) {
-    holder = { teamId, name };
-    graceUntilMs = now + 5000;
-    broadcast({ type: 'holder_change', ...holder });
+  let phase = 'lobby', resumePhase = null, game = null, maps = [], mapId = null;
+  let teams = [], nextTeam = 1, starting = false, closed = false;
+  const connected = () => game?.readyState === WebSocket.OPEN;
+  const broadcast = message => { for (const ws of room.sockets) if (ws.role !== 'game') send(ws, message); };
+  const matchPlayers = () => [...players.values()].map(({ name, teamId }) => ({ name, teamId }));
+  function lobby(ws) {
+    send(ws, { type: 'lobby_state', players: [...players.values()].map(({ name, teamId, socket }) => ({ name, teamId, connected: socket?.readyState === WebSocket.OPEN })),
+      teams, phase, mapId, maps, screenConnected: connected(), you: ws.player ? { name: ws.player.name, teamId: ws.player.teamId } : null });
   }
-  function resolveSteal(success, now) {
-    const attempt = steal;
-    steal = null;
-    clearTimeout(defendTimeout);
-    if (success) {
-      holder = { teamId: attempt.attackerTeamId, name: attempt.attackerName };
-      graceUntilMs = now + 5000;
-    } else {
-      cooldowns.set(attempt.attackerName, now + 5000);
-    }
-    broadcast({ type: 'steal_result', success, attackerName: attempt.attackerName, attackerTeamId: attempt.attackerTeamId, targetTeamId: attempt.targetTeamId, newHolder: holder });
-    if (success) broadcast({ type: 'holder_change', ...holder });
-    else cooldown(attempt.attackerName, now + 5000);
-    broadcast(state());
+  function snapshots() { for (const ws of room.sockets) if (ws.role !== 'game') lobby(ws); }
+  function teamUpdate() {
+    for (const team of teams) team.members = [...players.values()].filter(p => p.teamId === team.id).map(p => p.name);
+    teams = teams.filter(t => t.members.length);
+    broadcast({ type: 'team_update', teams });
+    snapshots();
   }
-  function finish() {
-    if (phase !== 'playing') return;
-    clearTimers();
-    steal = null;
-    phase = 'over';
-    const winnerTeam = holder ? teams.find(t => t.id === holder.teamId) : null;
-    broadcast(state());
-    broadcast({ type: 'game_over', winnerTeamId: holder ? holder.teamId : null, winnerTeam, draw: !holder });
+  function clearAbsences() { for (const p of players.values()) { clearTimeout(p.leftTimeout); p.leftTimeout = null; } }
+  function scheduleLeft(player) {
+    clearTimeout(player.leftTimeout);
+    if (player.socket || phase !== 'playing' || player.leftSent) return;
+    player.leftTimeout = setTimeout(() => {
+      if (phase === 'playing' && !player.socket && players.get(player.name.toLowerCase()) === player) {
+        send(game, { type: 'player_left', name: player.name });
+        player.leftSent = true;
+      }
+    }, Math.max(1, 10001 - (Date.now() - player.disconnectedAt)));
+    player.leftTimeout.unref();
   }
-  function advance(now) {
-    if (phase !== 'playing') return;
-    if (now >= timerEndsAtMs) {
-      if (steal && steal.defendUntilMs < timerEndsAtMs) resolveSteal(true, steal.defendUntilMs);
-      finish();
-    } else if (steal && now >= steal.defendUntilMs) resolveSteal(true, steal.defendUntilMs);
+  function route(msg) {
+    if (msg.to === undefined) broadcast(msg);
+    else if (msg.to === 'host') { for (const ws of room.sockets) if (ws.role === 'host') send(ws, msg); }
+    else if (typeof msg.to === 'string') send(players.get(msg.to.toLowerCase())?.socket, msg);
   }
   room.onConnection = ws => {
-    advance(Date.now());
-    send(ws, lobby());
-    send(ws, state());
     ws.on('error', () => {});
+    if (ws.role === 'game') {
+      const old = game;
+      game = ws;
+      if (old) old.close(1000, 'Screen replaced');
+      send(ws, { type: 'welcome', phase: phase === 'paused' ? resumePhase : phase, players: matchPlayers(), teams, mapId });
+      snapshots();
+    } else lobby(ws);
+    ws.on('close', () => {
+      if (closed) return;
+      if (ws === game) {
+        game = null;
+        if (phase === 'countdown' || phase === 'playing') {
+          resumePhase = phase; phase = 'paused'; clearAbsences();
+          broadcast({ type: 'phase', phase, reason: 'no_screen' });
+        }
+        starting = false;
+        snapshots();
+      }
+      const player = ws.player;
+      if (player?.socket === ws) {
+        player.socket = null; player.disconnectedAt = Date.now();
+        scheduleLeft(player); snapshots();
+      }
+    });
     ws.on('message', (data, isBinary) => {
       if (isBinary) { ws.close(1003, 'JSON text required'); return; }
       let msg;
       try { msg = JSON.parse(data.toString()); } catch { ws.close(1007, 'Invalid JSON'); return; }
       if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.type !== 'string') { ws.close(1008, 'Message type required'); return; }
       const now = Date.now();
-      advance(now);
-      if (ws.role === 'viewer') {
-        if (msg.type === 'host_reset') {
-          clearTimers(); phase = 'lobby'; teams = []; holder = null; steal = null;
-          graceUntilMs = 0; timerEndsAtMs = 0; cooldowns.clear();
-          for (const player of players.values()) player.teamId = null;
-          broadcast({ type: 'team_update', teams });
-          broadcast({ type: 'holder_change', teamId: null, name: null });
+      if (ws.role === 'game') {
+        if (ws !== game || !relayTypes.has(msg.type)) return;
+        if (msg.type === 'map_list') {
+          if (!Array.isArray(msg.maps) || msg.maps.some(m => !m || !mapIds.has(m.id) || ['name', 'desc', 'thumb'].some(k => typeof m[k] !== 'string')) || new Set(msg.maps.map(m => m.id)).size !== msg.maps.length) return;
+          maps = msg.maps.map(({ id, name, desc, thumb }) => ({ id, name, desc, thumb }));
+          if (!maps.some(m => m.id === mapId)) mapId = maps[0]?.id || null;
           snapshots();
-        } else if (msg.type === 'host_start') {
-          if (phase !== 'lobby') { error(ws, 'lobby_closed', 'Reset before starting another match.'); return; }
-          const duration = msg.durationSec === undefined ? 300 : msg.durationSec;
-          if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0 || duration * 1000 > 2147483647) { ws.close(1008, 'Invalid durationSec'); return; }
-          phase = 'playing'; timerEndsAtMs = now + duration * 1000;
-          snapshots(); timer();
-          endTimeout = setTimeout(() => advance(Date.now()), Math.ceil(duration * 1000));
-          tickInterval = setInterval(() => { advance(Date.now()); if (phase === 'playing') timer(); }, 1000);
-        } else ws.close(1008, 'Viewer command required');
+        }
+        if (msg.type === 'phase') {
+          if (!['countdown', 'playing', 'over', 'lobby'].includes(msg.phase)) return;
+          // Reset owns return to lobby; stale screen phases cannot restart an idle room.
+          if (msg.phase === 'lobby' ? phase !== 'lobby' : phase === 'lobby' && !starting) return;
+          phase = msg.phase; resumePhase = null; starting = false;
+          if (phase === 'playing') for (const p of players.values()) scheduleLeft(p);
+          else clearAbsences();
+        }
+        if (msg.type === 'game_over') { phase = 'over'; starting = false; resumePhase = null; clearAbsences(); }
+        // A missing destination must never turn private player state into a broadcast.
+        if (msg.type === 'player_state' && (typeof msg.to !== 'string' || msg.to === 'host')) return;
+        route(msg);
+        return;
+      }
+      if (ws.role === 'host') {
+        if (msg.type === 'host_reset') {
+          phase = 'lobby'; resumePhase = null; starting = false; clearAbsences();
+          for (const p of players.values()) { p.leftSent = false; p.inputTimes = []; }
+          send(game, { type: 'reset' });
+          broadcast({ type: 'phase', phase: 'lobby', serverNowMs: now });
+          snapshots();
+        } else if (msg.type === 'host_kick') {
+          const p = typeof msg.name === 'string' && players.get(msg.name.trim().toLowerCase());
+          if (!p) return;
+          clearTimeout(p.leftTimeout); players.delete(p.name.toLowerCase());
+          if (phase === 'playing') send(game, { type: 'player_left', name: p.name });
+          if (p.socket) { error(p.socket, 'kicked', 'You were removed by the host.'); p.socket.player = null; p.socket.close(1000, 'Kicked'); }
+          teamUpdate();
+        } else if (msg.type === 'host_start' || msg.type === 'host_select_map') {
+          if (phase !== 'lobby' || starting) { error(ws, 'lobby_closed', 'Reset before changing the match.'); return; }
+          if (msg.type === 'host_select_map') {
+            if (!maps.some(m => m.id === msg.mapId)) { error(ws, 'bad_map', 'Choose a map reported by the screen.'); return; }
+            mapId = msg.mapId; snapshots(); return;
+          }
+          if (!connected()) { error(ws, 'no_screen', 'Connect the Unity screen first.'); return; }
+          if (teams.filter(t => t.members.length).length < 2) { error(ws, 'not_enough_teams', 'At least two populated teams are required.'); return; }
+          if (!maps.some(m => m.id === mapId)) { error(ws, 'bad_map', 'Wait for the screen map list.'); return; }
+          const durationSec = msg.durationSec === undefined ? 240 : msg.durationSec;
+          if (typeof durationSec !== 'number' || !Number.isFinite(durationSec) || durationSec <= 0 || durationSec * 1000 > 2147483647) { ws.close(1008, 'Invalid durationSec'); return; }
+          starting = true;
+          for (const p of players.values()) { p.leftSent = false; p.inputTimes = []; }
+          send(game, { type: 'match_start', mapId, durationSec, players: matchPlayers(), teams, serverNowMs: now });
+        }
         return;
       }
       if (msg.type === 'hello') {
         const name = typeof msg.name === 'string' ? msg.name.trim() : '';
-        if (!name || name.length > 80) { error(ws, 'bad_name', 'Use a name of 1–80 characters.'); return; }
-        if (ws.player && ws.player.name !== name) { error(ws, 'bad_name', 'Reconnect to change your name.'); return; }
-        let player = players.get(name);
+        if (!name || name.length > 16) { error(ws, 'bad_name', 'Use a name of 1–16 characters.'); return; }
+        const key = name.toLowerCase();
+        if (ws.player && ws.player.name.toLowerCase() !== key) { error(ws, 'bad_name', 'Reconnect to change your name.'); return; }
+        let player = players.get(key);
         if (!player) {
-          if (phase !== 'lobby') { error(ws, 'lobby_closed', 'The lobby is closed.'); return; }
-          player = { name, teamId: null, socket: null }; players.set(name, player);
+          player = { name, teamId: null, socket: null, inputTimes: [], leftSent: false };
+          players.set(key, player);
         }
-        if (player.socket && player.socket !== ws) player.socket.close(1000, 'Reconnected elsewhere');
-        player.socket = ws; ws.player = player; snapshots(); return;
+        const joining = player.socket !== ws;
+        if (player.socket && joining) player.socket.close(1000, 'Reconnected elsewhere');
+        clearTimeout(player.leftTimeout); player.leftTimeout = null; player.leftSent = false;
+        player.socket = ws; ws.player = player;
+        snapshots();
+        if (joining && phase === 'playing') send(game, { type: 'player_joined', name: player.name, teamId: player.teamId });
+        return;
       }
       const player = ws.player;
-      if (!player || player.socket !== ws) { error(ws, 'bad_name', 'Send hello first.'); return; }
-      if (msg.type === 'create_team' || msg.type === 'join_team') {
-        if (phase !== 'lobby') { error(ws, 'lobby_closed', 'Teams can only change in the lobby.'); return; }
+      if (!player || player.socket !== ws) {
+        if (!inputTypes.has(msg.type)) error(ws, 'bad_name', 'Send hello first.');
+        return;
+      }
+      if (['create_team', 'join_team', 'leave_team'].includes(msg.type)) {
+        if (phase !== 'lobby' || starting) { error(ws, 'lobby_closed', 'Teams can only change in the lobby.'); return; }
         if (msg.type === 'create_team') {
           const name = typeof msg.name === 'string' ? msg.name.trim() : '';
           if (!name || name.length > 80) { error(ws, 'bad_name', 'Use a team name of 1–80 characters.'); return; }
-          if (teams.some(t => t.name === name)) { error(ws, 'team_exists', 'That team already exists.'); return; }
-          const team = { id: `t${teams.length + 1}`, name, color: palette[teams.length % palette.length] };
+          if (teams.some(t => t.name.toLowerCase() === name.toLowerCase())) { error(ws, 'team_exists', 'That team already exists.'); return; }
+          const index = nextTeam++;
+          const team = { id: `t${index}`, name, color: palette[(index - 1) % palette.length], members: [] };
           teams.push(team); player.teamId = team.id;
-        } else {
-          if (!teams.some(t => t.id === msg.teamId)) { error(ws, 'no_such_team', 'That team does not exist.'); return; }
-          player.teamId = msg.teamId;
-        }
-        broadcast({ type: 'team_update', teams }); snapshots(); return;
+        } else if (msg.type === 'join_team') {
+          const team = teams.find(t => t.id === msg.teamId);
+          if (!team) { error(ws, 'no_such_team', 'That team does not exist.'); return; }
+          if (player.teamId !== team.id && team.members.length >= 5) { error(ws, 'team_full', 'Teams hold at most five players.'); return; }
+          player.teamId = team.id;
+        } else player.teamId = null;
+        teamUpdate(); return;
       }
-      if (msg.type !== 'steal' && msg.type !== 'defend') { ws.close(1008, 'Unknown player command'); return; }
-      if (phase !== 'playing') { error(ws, 'not_playing', 'The match is not playing.'); return; }
-      if (!player.teamId) { error(ws, 'no_such_team', 'Join a team before playing.'); return; }
-      if (msg.type === 'defend') {
-        if (!holder || holder.teamId !== player.teamId) { error(ws, 'not_holder_team', 'Only the holding team can defend.'); return; }
-        if (steal) resolveSteal(false, now);
-        return;
-      }
-      if (holder && holder.teamId === player.teamId) return;
-      const until = cooldowns.get(player.name) || 0;
-      if (until > now || graceUntilMs > now || steal) {
-        cooldown(player.name, Math.max(until, graceUntilMs, steal ? steal.defendUntilMs : 0)); return;
-      }
-      if (!holder) { changeHolder(player.teamId, player.name, now); broadcast(state()); return; }
-      steal = { attackerName: player.name, attackerTeamId: player.teamId, targetTeamId: holder.teamId, defendUntilMs: now + 2000 };
-      broadcast({ type: 'steal_attempt', ...steal }); broadcast(state());
-      defendTimeout = setTimeout(() => advance(Date.now()), 2000);
+      if (!inputTypes.has(msg.type) || phase !== 'playing' || !connected()) return;
+      player.inputTimes = player.inputTimes.filter(t => now - t < 1000);
+      if (player.inputTimes.length >= 30) return;
+      const input = { type: 'player_input', name: player.name, kind: msg.type, tMs: now };
+      if (msg.move !== undefined) {
+        if (!msg.move || !Number.isFinite(msg.move.x) || !Number.isFinite(msg.move.y) || Math.hypot(msg.move.x, msg.move.y) > 1.000001) return;
+        input.move = { x: msg.move.x, y: msg.move.y };
+      } else if (msg.type === 'input') return;
+      if (msg.seq !== undefined) { if (!Number.isSafeInteger(msg.seq) || msg.seq < 0) return; input.seq = msg.seq; }
+      player.inputTimes.push(now);
+      send(game, input);
     });
   };
-  room.close = () => { clearTimers(); for (const ws of room.sockets) ws.terminate(); };
+  room.close = () => { closed = true; clearAbsences(); for (const ws of room.sockets) ws.terminate(); };
   return room;
 }
 
@@ -176,15 +223,11 @@ function createServer() {
         do { code = Array.from(crypto.randomBytes(4), b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[b % 26]).join(''); }
         while (rooms.has(code));
         rooms.set(code, createRoom(code));
-        const body = JSON.stringify({ code });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(body);
+        res.end(JSON.stringify({ code }));
         return;
       }
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        res.writeHead(405, { Allow: 'GET, HEAD' }).end();
-        return;
-      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
       const roomMatch = url.pathname.match(/^\/rooms\/([A-Za-z]{4})$/);
       if (roomMatch) {
         if (!rooms.has(roomMatch[1].toUpperCase())) { res.writeHead(404).end(); return; }
@@ -203,25 +246,18 @@ function createServer() {
           res.end(req.method === 'HEAD' ? undefined : png);
           return;
         }
-        const body = JSON.stringify({ url: joinUrl });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(req.method === 'HEAD' ? undefined : body);
+        res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ url: joinUrl }));
         return;
       }
       let relative = decodeURIComponent(url.pathname);
       if (relative === '/') relative = '/index.html';
       if (relative === '/host') relative = '/host.html';
       const file = path.resolve(phoneRoot, '.' + relative);
-      if (!file.startsWith(phoneRoot + path.sep)) {
-        res.writeHead(403).end();
-        return;
-      }
+      if (!file.startsWith(phoneRoot + path.sep)) { res.writeHead(403).end(); return; }
       // Resolve symlinks too: static requests must never escape phone/.
       const real = await fs.realpath(file);
-      if (!real.startsWith(phoneRoot + path.sep)) {
-        res.writeHead(403).end();
-        return;
-      }
+      if (!real.startsWith(phoneRoot + path.sep)) { res.writeHead(403).end(); return; }
       const body = await fs.readFile(real);
       res.writeHead(200, { 'Content-Type': mime[path.extname(real)] || 'application/octet-stream' });
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -230,19 +266,14 @@ function createServer() {
     }
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
-  const send = (ws, message) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
     const role = url.searchParams.get('role');
-    if (url.pathname !== '/ws' || !['player', 'viewer'].includes(role)) { socket.destroy(); return; }
+    if (url.pathname !== '/ws' || !['player', 'host', 'game'].includes(role)) { socket.destroy(); return; }
     const code = url.searchParams.get('room');
     const room = code && rooms.get(code.toUpperCase());
     wss.handleUpgrade(req, socket, head, ws => {
-      if (!room) {
-        send(ws, { type: 'error', code: 'no_such_room', msg: 'That room does not exist.' });
-        ws.close();
-        return;
-      }
+      if (!room) { error(ws, 'no_such_room', 'That room does not exist.'); ws.close(); return; }
       ws.role = role; ws.room = room;
       room.sockets.add(ws); room.emptySince = null;
       ws.on('close', () => {
@@ -258,8 +289,7 @@ function createServer() {
     const now = Date.now();
     for (const [code, room] of rooms) {
       if (room.sockets.size === 0 && room.emptySince !== null && now - room.emptySince > IDLE_ROOM_MS) {
-        room.close();
-        rooms.delete(code);
+        room.close(); rooms.delete(code);
       }
     }
   }, 60 * 1000);

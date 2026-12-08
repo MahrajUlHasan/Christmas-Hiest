@@ -4,202 +4,243 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { WebSocket } = require('ws');
 const { createServer } = require('../server');
+const { maps } = require('../../shared/maps.json');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
   const server = createServer();
   const clients = [];
-  let failures = 0;
-  async function check(label, fn) {
-    try { await fn(); console.log(`PASS ${label}`); }
-    catch (error) { failures++; console.error(`FAIL ${label}: ${error.message}`); throw error; }
-  }
+  let passed = 0;
+  async function check(label, fn) { await fn(); console.log(`PASS ${label}`); passed++; }
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    const port = server.address().port;
-    async function createRoom() {
-      const response = await fetch(`http://127.0.0.1:${port}/rooms`, { method: 'POST' });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    async function newRoom() {
+      const response = await fetch(`${base}/rooms`, { method: 'POST' });
       assert.equal(response.status, 200);
       const { code } = await response.json();
       assert.match(code, /^[A-Z]{4}$/);
       return code;
     }
-    const roomA = await createRoom();
-    const roomB = await createRoom();
-    await check('GET /rooms/<code> validates existing and missing rooms', async () => {
-      assert.equal((await fetch(`http://127.0.0.1:${port}/rooms/${roomA}`)).status, 200);
-      assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/rooms/${roomA}`)).json(), { ok: true });
-      assert.equal((await fetch(`http://127.0.0.1:${port}/rooms/ZZZZ`)).status, 404);
-    });
-    await check('ws without room or with unknown room gets no_such_room', async () => {
-      for (const query of ['', '&room=ZZZZ']) {
-        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=player${query}`);
-        const [frame] = await once(ws, 'message');
-        assert.deepEqual(JSON.parse(frame.toString()), { type: 'error', code: 'no_such_room', msg: 'That room does not exist.' });
-        await once(ws, 'close');
-      }
-    });
-    await check('qr.png encodes join URL, with room when given', async () => {
-      for (const path of ['/qr.png', `/qr.png?room=${roomA}`]) {
-        const response = await fetch(`http://127.0.0.1:${port}${path}`);
-        assert.equal(response.status, 200);
-        assert.equal(response.headers.get('content-type'), 'image/png');
-        const body = Buffer.from(await response.arrayBuffer());
-        assert.equal(body.subarray(1, 4).toString('ascii'), 'PNG');
-      }
-    });
-    async function connect(role, room = roomA) {
-      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=${role}&room=${room}`);
+    const code = await newRoom();
+    async function connect(role, room = code) {
+      const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?role=${role}&room=${room}`);
       const messages = [];
       ws.on('message', data => messages.push(JSON.parse(data.toString())));
       clients.push(ws);
       await once(ws, 'open');
       return {
         ws, messages,
-        send: message => ws.send(JSON.stringify(message)),
+        send: msg => ws.send(JSON.stringify(msg)),
         mark: () => messages.length,
-        async wait(type, predicate = () => true, after = 0, timeout = 4000) {
-          const deadline = Date.now() + timeout;
-          while (Date.now() < deadline) {
-            const found = messages.slice(after).find(m => m.type === type && predicate(m));
-            if (found) return found;
-            await sleep(10);
+        async wait(type, predicate = () => true, after = 0, timeout = 3000) {
+          const end = Date.now() + timeout;
+          while (Date.now() < end) {
+            const result = messages.slice(after).find(m => m.type === type && predicate(m));
+            if (result) return result;
+            await sleep(5);
           }
-          throw new Error(`Timed out waiting for ${type}`);
+          throw new Error(`Timed out waiting for ${role} ${type}`);
         }
       };
     }
-    const host = await connect('viewer');
-    const a = await connect('player');
-    const ally = await connect('player');
-    const b = await connect('player');
-    await check('LAN endpoint returns actual ephemeral port', async () => {
-      const response = await fetch(`http://127.0.0.1:${port}/lan`);
-      assert.equal(response.status, 200);
-      assert.match((await response.json()).url, new RegExp(`^http://[^/]+:${port}$`));
+    await check('rooms, missing-room errors, static hosting, LAN and QR preserved', async () => {
+      assert.deepEqual(await (await fetch(`${base}/rooms/${code}`)).json(), { ok: true });
+      assert.equal((await fetch(`${base}/rooms/INVALID`)).status, 404);
+      const missing = await connect('player', '');
+      await missing.wait('error', m => m.code === 'no_such_room');
+      for (const p of ['/', '/host']) assert.equal((await fetch(base + p)).status, 200);
+      assert.match((await (await fetch(base + '/lan')).json()).url, new RegExp(`:${server.address().port}$`));
+      for (const p of ['/qr.png', `/qr.png?room=${code}`]) {
+        const response = await fetch(base + p);
+        assert.equal(response.status, 200);
+        assert.equal(Buffer.from(await response.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+      }
     });
-    for (const [client, name] of [[a, 'Alice'], [ally, 'Ally'], [b, 'Bob']]) {
-      client.send({ type: 'hello', name });
-      await client.wait('lobby_state', m => m.players.some(p => p.name === name));
+    const host = await connect('host');
+    const phones = [];
+    const names = ['Alice', 'Bob', 'Carol', 'Dan', 'Eve', 'Finn'];
+    await check('hello validates and trims names, with personalized connected roster', async () => {
+      for (let i = 0; i < names.length; i++) {
+        const p = await connect('player'); phones.push(p);
+        if (!i) {
+          p.send({ type: 'hello', name: 'x'.repeat(17) });
+          await p.wait('error', m => m.code === 'bad_name');
+        }
+        p.send({ type: 'hello', name: ` ${names[i]} ` });
+        const state = await p.wait('lobby_state', m => m.you?.name === names[i]);
+        assert.equal(state.you.teamId, null);
+        assert.equal(state.players.find(p => p.name === names[i]).connected, true);
+        assert.equal(state.screenConnected, false);
+      }
+      host.send({ type: 'host_start' });
+      await host.wait('error', m => m.code === 'no_screen');
+    });
+    let game = await connect('game');
+    const finishFrame = { type: 'game_over', winnerTeamId: null, winnerTeam: null, draw: true, holder: null, mvp: null, holdMs: {}, steals: {} };
+    function fakeUnity(client) {
+      client.ws.on('message', data => {
+        const msg = JSON.parse(data.toString());
+        if (msg.type === 'match_start') {
+          client.send({ type: 'phase', phase: 'countdown', startsAtMs: Date.now(), serverNowMs: Date.now() });
+          client.send({ type: 'phase', phase: 'playing', serverNowMs: Date.now() });
+          client.send({ type: 'timer', endsAtMs: Date.now() + msg.durationSec * 1000, serverNowMs: Date.now(), overtime: false });
+          // A short second match exercises Unity-driven completion without a server timer.
+          if (msg.durationSec === 0.1) client.send(finishFrame);
+        } else if (msg.type === 'reset') client.send({ type: 'phase', phase: 'lobby', serverNowMs: Date.now() });
+        else if (msg.type === 'player_joined') client.send({ type: 'game_state', to: msg.name, phase: 'playing', mapId: 'frozen_pond', holder: null, timerEndsAtMs: Date.now() + 1000, overtime: false, players: [], items: [], serverNowMs: Date.now() });
+      });
     }
-    a.send({ type: 'create_team', name: 'A' });
-    const teamA = (await a.wait('team_update', m => m.teams.some(t => t.name === 'A'))).teams.find(t => t.name === 'A');
-    ally.send({ type: 'join_team', teamId: teamA.id });
-    await host.wait('lobby_state', m => m.players.some(p => p.name === 'Ally' && p.teamId === teamA.id));
-    b.send({ type: 'create_team', name: 'B' });
-    const teamB = (await host.wait('team_update', m => m.teams.length === 2)).teams[1];
-    await check('three players join teams with protocol IDs and colors', async () => {
-      assert.deepEqual(teamA, { id: 't1', name: 'A', color: '#e63946' });
-      assert.deepEqual(teamB, { id: 't2', name: 'B', color: '#2a9d8f' });
+    fakeUnity(game);
+    await check('Unity welcome, cached map list, default map and host selection', async () => {
+      const welcome = await game.wait('welcome');
+      assert.equal(welcome.phase, 'lobby'); assert.equal(welcome.players.length, 6);
+      game.send({ type: 'map_list', maps });
+      const cachedHost = await connect('host');
+      const state = await cachedHost.wait('lobby_state', m => m.maps.length === maps.length);
+      assert.deepEqual(state.maps, maps); assert.equal(state.mapId, maps[0].id); assert.equal(state.screenConnected, true);
+      host.send({ type: 'host_select_map', mapId: 'missing' });
+      await host.wait('error', m => m.code === 'bad_map');
+      host.send({ type: 'host_select_map', mapId: 'frozen_pond' });
+      await Promise.all(phones.map(p => p.wait('lobby_state', m => m.mapId === 'frozen_pond')));
+      host.send({ type: 'host_start' });
+      await host.wait('error', m => m.code === 'not_enough_teams');
     });
-    await check('listed lobby error codes', async () => {
-      a.send({ type: 'create_team', name: 'A' });
-      await a.wait('error', m => m.code === 'team_exists');
-      a.send({ type: 'join_team', teamId: 'missing' });
-      await a.wait('error', m => m.code === 'no_such_team');
-      a.send({ type: 'steal' });
-      await a.wait('error', m => m.code === 'not_playing');
-      a.send({ type: 'hello', name: '' });
-      await a.wait('error', m => m.code === 'bad_name');
+    let teamA, teamB;
+    await check('create/join teams, five-member cap and lobby errors', async () => {
+      phones[0].send({ type: 'create_team', name: 'Red' });
+      teamA = (await host.wait('team_update', m => m.teams.some(t => t.name === 'Red'))).teams[0];
+      assert.deepEqual(teamA, { id: 't1', name: 'Red', color: '#e63946', members: ['Alice'] });
+      phones[1].send({ type: 'create_team', name: 'red' });
+      await phones[1].wait('error', m => m.code === 'team_exists');
+      phones[1].send({ type: 'join_team', teamId: 'missing' });
+      await phones[1].wait('error', m => m.code === 'no_such_team');
+      for (let i = 1; i < 5; i++) phones[i].send({ type: 'join_team', teamId: teamA.id });
+      await host.wait('team_update', m => m.teams[0]?.members.length === 5);
+      phones[5].send({ type: 'join_team', teamId: teamA.id });
+      await phones[5].wait('error', m => m.code === 'team_full');
+      phones[5].send({ type: 'create_team', name: 'Green' });
+      teamB = (await host.wait('team_update', m => m.teams.length === 2)).teams[1];
+      assert.equal(teamB.color, '#2a9d8f');
     });
-    const hostB = await connect('viewer', roomB);
-    const markB = hostB.mark();
-    host.send({ type: 'host_start', durationSec: 16 });
-    await host.wait('game_state', m => m.phase === 'playing');
-    await check('neutral steal changes holder and starts five-second grace', async () => {
-      a.send({ type: 'steal' });
-      await host.wait('holder_change', m => m.teamId === teamA.id);
-      const state = await host.wait('game_state', m => m.holder?.name === 'Alice');
-      assert.ok(state.graceUntilMs - state.serverNowMs >= 4900);
-    });
-    await check('grace rejects opponent and holding teammate steal is no-op', async () => {
+    await check('leave deletes empty teams; team IDs are never reused', async () => {
       const mark = host.mark();
-      b.send({ type: 'steal' });
-      await host.wait('cooldown', m => m.name === 'Bob', mark);
-      ally.send({ type: 'steal' });
-      await sleep(50);
-      assert.equal(host.messages.slice(mark).some(m => m.type === 'steal_attempt' || m.type === 'holder_change'), false);
-      a.send({ type: 'join_team', teamId: teamB.id });
-      await a.wait('error', m => m.code === 'lobby_closed');
+      phones[5].send({ type: 'leave_team' });
+      await host.wait('team_update', m => m.teams.length === 1, mark);
+      phones[5].send({ type: 'create_team', name: 'Green' });
+      teamB = (await host.wait('team_update', m => m.teams.length === 2, mark)).teams[1];
+      assert.equal(teamB.id, 't3'); assert.deepEqual(teamB.members, ['Finn']);
     });
-    await check('room B is isolated from room A steal and start', async () => {
-      assert.equal(hostB.messages.slice(markB).length, 0);
-      const stateB = hostB.messages.find(m => m.type === 'game_state');
-      assert.equal(stateB.phase, 'lobby');
-      const cb = await connect('player', roomB);
-      cb.send({ type: 'steal' });
-      await cb.wait('error', m => m.code === 'bad_name');
-      cb.send({ type: 'hello', name: 'Carol' });
-      const lobbyB = await cb.wait('lobby_state', m => m.players.some(p => p.name === 'Carol'));
-      cb.send({ type: 'steal' });
-      await cb.wait('error', m => m.code === 'not_playing');
-      assert.equal(lobbyB.players.length, 1);
+    const isolatedHost = await connect('host', await newRoom());
+    const isolatedMark = isolatedHost.mark();
+    await check('lobby input ignored; host_start reaches Unity with roster and defaults', async () => {
+      const mark = game.mark();
+      phones[0].send({ type: 'dash' }); await sleep(40);
+      assert.equal(game.messages.slice(mark).length, 0);
+      host.send({ type: 'host_start' });
+      const start = await game.wait('match_start');
+      assert.equal(start.durationSec, 240); assert.equal(start.mapId, 'frozen_pond');
+      assert.equal(start.players.length, 6); assert.equal(start.teams.length, 2); assert.ok(Number.isFinite(start.serverNowMs));
+      await host.wait('phase', m => m.phase === 'playing'); await phones[0].wait('timer');
+      phones[0].send({ type: 'leave_team' }); await phones[0].wait('error', m => m.code === 'lobby_closed');
     });
-    const initial = await host.wait('game_state', m => m.holder?.name === 'Alice');
-    await sleep(Math.max(0, initial.graceUntilMs - Date.now() + 30));
-    await check('held steal opens two-second defend window and teammate cancels it', async () => {
-      b.send({ type: 'steal' });
-      const attempt = await host.wait('steal_attempt');
-      assert.equal(attempt.targetTeamId, teamA.id);
-      assert.ok(Math.abs(attempt.defendUntilMs - Date.now() - 2000) < 250);
-      b.send({ type: 'defend' });
-      await b.wait('error', m => m.code === 'not_holder_team');
-      ally.send({ type: 'defend' });
-      const result = await host.wait('steal_result', m => !m.success);
-      assert.equal(result.newHolder.teamId, teamA.id);
-      const cooldown = await b.wait('cooldown', m => m.name === 'Bob' && m.untilMs > attempt.defendUntilMs);
-      assert.ok(cooldown.untilMs - Date.now() > 4700);
+    await check('input/dash/use_item/pass relay identity, kind, move, seq and timestamp', async () => {
+      for (const type of ['input', 'dash', 'use_item', 'pass']) {
+        phones[0].send({ type, move: { x: 0.6, y: 0.8 }, seq: 1, name: 'Spoof' });
+        const msg = await game.wait('player_input', m => m.kind === type);
+        assert.equal(msg.name, 'Alice'); assert.deepEqual(msg.move, { x: 0.6, y: 0.8 }); assert.equal(msg.seq, 1);
+        assert.ok(Math.abs(msg.tMs - Date.now()) < 1000);
+      }
     });
-    const failed = await host.wait('game_state', m => m.cooldowns.Bob > Date.now());
-    await check('failed attacker cannot immediately retry', async () => {
-      const mark = host.mark();
-      b.send({ type: 'steal' });
-      await host.wait('cooldown', m => m.name === 'Bob', mark);
-      assert.equal(host.messages.slice(mark).some(m => m.type === 'steal_attempt'), false);
+    await check('rolling per-player rate limit drops extras and malformed input', async () => {
+      const mark = game.mark();
+      for (let i = 0; i < 45; i++) phones[1].send({ type: 'input', move: { x: 0, y: 0 }, seq: i });
+      phones[2].send({ type: 'input', move: { x: 2, y: 0 } });
+      await sleep(100);
+      assert.equal(game.messages.slice(mark).filter(m => m.type === 'player_input').length, 30);
+      await sleep(1005);
+      phones[1].send({ type: 'dash' });
+      await game.wait('player_input', m => m.name === 'Bob' && m.kind === 'dash', mark);
     });
-    await sleep(Math.max(0, failed.cooldowns.Bob - Date.now() + 30));
-    await check('undefended steal moves holder', async () => {
-      const mark = host.mark();
-      b.send({ type: 'steal' });
-      await host.wait('steal_attempt', () => true, mark);
-      const result = await host.wait('steal_result', m => m.success, mark);
-      assert.deepEqual(result.newHolder, { teamId: teamB.id, name: 'Bob' });
-      await host.wait('holder_change', m => m.teamId === teamB.id, mark);
+    await check('private player_state and host-directed messages do not leak', async () => {
+      const marks = phones.map(p => p.mark()), hostMark = host.mark();
+      game.send({ type: 'player_state', to: 'Alice', item: 'snowball', carrying: false, statuses: [], dashReadyAtMs: 0, serverNowMs: Date.now() });
+      game.send({ type: 'player_state', item: 'coal' });
+      game.send({ type: 'stats_update', to: 'host', holdMs: {}, steals: {} });
+      await phones[0].wait('player_state', m => m.item === 'snowball', marks[0]);
+      await host.wait('stats_update', () => true, hostMark); await sleep(40);
+      assert.equal(host.messages.slice(hostMark).some(m => m.type === 'player_state'), false);
+      for (let i = 0; i < phones.length; i++) {
+        const received = phones[i].messages.slice(marks[i]);
+        assert.equal(received.filter(m => m.type === 'player_state').length, i === 0 ? 1 : 0);
+        assert.equal(received.some(m => m.type === 'stats_update'), false);
+      }
     });
-    await check('same-name reconnect restores slot and in-game state', async () => {
-      const reconnect = await connect('player');
-      const mark = reconnect.mark();
-      reconnect.send({ type: 'hello', name: 'Bob' });
-      const lobby = await reconnect.wait('lobby_state', m => m.players.some(p => p.name === 'Bob' && p.teamId === teamB.id), mark);
-      assert.equal(lobby.players.filter(p => p.name === 'Bob').length, 1);
-      assert.equal((await reconnect.wait('game_state', m => m.phase === 'playing', mark)).holder.teamId, teamB.id);
+    await check('events broadcast to all phones and host, not Unity or other rooms', async () => {
+      const mark = game.mark();
+      game.send({ type: 'event', kind: 'pickup', actor: 'Alice', text: 'Alice got the gift!' });
+      await Promise.all([...phones, host].map(p => p.wait('event', m => m.kind === 'pickup'))); await sleep(40);
+      assert.equal(game.messages.slice(mark).some(m => m.type === 'event'), false);
+      assert.equal(isolatedHost.messages.slice(isolatedMark).length, 0);
     });
-    await check('game_over declares current holding team winner', async () => {
-      const result = await host.wait('game_over', () => true, 0, 7000);
-      assert.equal(result.winnerTeamId, teamB.id);
-      assert.deepEqual(result.winnerTeam, teamB);
-      assert.equal(result.draw, false);
-      assert.ok(host.messages.filter(m => m.type === 'timer').length >= 10);
+    await check('case-insensitive takeover preserves slot and requests fresh Unity snapshot', async () => {
+      const old = phones[0], closed = once(old.ws, 'close');
+      const replacement = await connect('player'); phones[0] = replacement;
+      replacement.send({ type: 'hello', name: 'alice' }); await closed;
+      const state = await replacement.wait('lobby_state', m => m.you?.name === 'Alice');
+      assert.equal(state.players.filter(p => p.name.toLowerCase() === 'alice').length, 1);
+      assert.equal(state.you.teamId, teamA.id);
+      await game.wait('player_joined', m => m.name === 'Alice');
+      await replacement.wait('game_state', m => m.phase === 'playing');
+      const leftMark = game.mark(), disconnected = once(phones[4].ws, 'close');
+      phones[4].ws.close(); await disconnected;
+      await host.wait('lobby_state', m => m.players.some(p => p.name === 'Eve' && !p.connected));
+      await sleep(150);
+      assert.equal(game.messages.slice(leftMark).some(m => m.type === 'player_left'), false);
+      await game.wait('player_left', m => m.name === 'Eve', leftMark, 11000);
+      phones[4] = await connect('player'); phones[4].send({ type: 'hello', name: 'Eve' });
+      await game.wait('player_joined', m => m.name === 'Eve', leftMark);
     });
-    await check('reset clears teams and holder; neutral ending is a draw', async () => {
-      const mark = host.mark();
-      host.send({ type: 'host_reset' });
-      const reset = await host.wait('game_state', m => m.phase === 'lobby', mark);
-      assert.deepEqual(reset.teams, []);
-      assert.equal(reset.holder, null);
-      assert.deepEqual(reset.cooldowns, {});
-      host.send({ type: 'host_start', durationSec: 0.1 });
-      const result = await host.wait('game_over', m => m.draw, mark);
-      assert.equal(result.winnerTeamId, null);
-      assert.equal(result.winnerTeam, null);
+    await check('screen disconnect pauses; reconnect welcome resumes only on Unity phase', async () => {
+      const mark = host.mark(), closed = once(game.ws, 'close'); game.ws.close(); await closed;
+      await host.wait('phase', m => m.phase === 'paused' && m.reason === 'no_screen', mark);
+      await host.wait('lobby_state', m => m.phase === 'paused' && !m.screenConnected, mark);
+      game = await connect('game'); fakeUnity(game);
+      assert.equal((await game.wait('welcome')).phase, 'playing');
+      const gameMark = game.mark(); phones[0].send({ type: 'dash' }); await sleep(40);
+      assert.equal(game.messages.slice(gameMark).some(m => m.type === 'player_input'), false);
+      game.send({ type: 'phase', phase: 'playing', serverNowMs: Date.now() });
+      await host.wait('phase', m => m.phase === 'playing', mark);
+      phones[0].send({ type: 'dash' }); await game.wait('player_input', m => m.kind === 'dash', gameMark);
+      const replaced = once(game.ws, 'close');
+      game = await connect('game'); fakeUnity(game); await replaced;
+      assert.equal((await game.wait('welcome')).phase, 'playing');
     });
-  } catch (error) {
-    if (!failures) { failures++; console.error(`FAIL simulation: ${error.stack}`); }
+    await check('host_reset tells Unity, returns lobby and keeps teams/players', async () => {
+      const mark = host.mark(); host.send({ type: 'host_reset' }); await game.wait('reset');
+      const state = await host.wait('lobby_state', m => m.phase === 'lobby', mark);
+      assert.equal(state.players.length, 6); assert.equal(state.teams.length, 2);
+      assert.deepEqual(state.teams[0].members, names.slice(0, 5));
+    });
+    await check('Unity game_over owns completion and sets room phase over', async () => {
+      const mark = host.mark(); host.send({ type: 'host_start', durationSec: 0.1 });
+      await host.wait('game_over', m => m.draw, mark);
+      const observer = await connect('host'); assert.equal((await observer.wait('lobby_state')).phase, 'over');
+      const gameMark = game.mark(); phones[0].send({ type: 'dash' }); await sleep(40);
+      assert.equal(game.messages.slice(gameMark).some(m => m.type === 'player_input'), false);
+    });
+    await check('host kick sends error, closes phone, removes roster and empty team', async () => {
+      const mark = host.mark(), closed = once(phones[5].ws, 'close');
+      host.send({ type: 'host_kick', name: 'finn' });
+      await phones[5].wait('error', m => m.code === 'kicked'); await closed;
+      const state = await host.wait('lobby_state', m => !m.players.some(p => p.name === 'Finn'), mark);
+      assert.equal(state.teams.length, 1); assert.equal(state.players.length, 5);
+    });
+    console.log(`All ${passed} checks PASS`);
   } finally {
     for (const ws of clients) ws.terminate();
     await new Promise(resolve => server.close(resolve));
   }
-  process.exitCode = failures ? 1 : 0;
 }
 main().catch(error => { console.error(`FAIL ${error.stack}`); process.exitCode = 1; });

@@ -5,36 +5,51 @@
 <div id="offline" role="status">Connecting…</div>
 
 <main id="stage">
-  <section id="lobby" class="screen active" aria-label="Lobby">
-    <a id="join-url" href="#">Loading join address…</a>
-    <img id="qr" src="/qr.png" alt="QR code to join the game" onerror="this.hidden=true">
-    <p class="lobby-hint">Scan or open the link on the same Wi-Fi to join</p>
-    <p id="player-count">0 players</p>
+  <section id="create" class="screen active" aria-label="Create room">
+    <h1>🎄 Christmas Heist</h1>
+    <button id="create-party">Create Party</button>
+    <div id="rejoin-block" hidden>
+      <p class="muted">…or re-enter a room code:</p>
+      <input id="rejoin-code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XMAS">
+      <button id="rejoin-btn" class="secondary">Rejoin as host</button>
+    </div>
+  </section>
+
+  <section id="lobby" class="screen" aria-label="Lobby">
+    <div id="big-code"></div>
+    <img id="qr" alt="QR code to join the game" onerror="this.hidden=true">
+    <a id="join-url" href="#"></a>
+    <p id="screen-status" class="screen-badge off">⬤ screen offline</p>
+    <div id="map-picker"></div>
     <div id="roster"></div>
+    <div id="lobby-controls">
+      <label>Duration (s) <input id="duration" type="number" min="10" value="240"></label>
+      <button id="start" disabled>START</button>
+      <p id="start-reason" class="muted"></p>
+    </div>
   </section>
 
   <section id="playing" class="screen" aria-label="Match">
     <div id="play-main">
       <div id="clock" aria-label="Time remaining">--:--</div>
-      <div id="holder-banner">THE GIFT IS NEUTRAL — STEAL IT</div>
+      <div id="holder-banner">GIFT IS LOOSE</div>
+      <div id="hold-bars"></div>
+      <div id="countdown-overlay" hidden></div>
+      <div id="paused-overlay" hidden>Screen disconnected — waiting…</div>
     </div>
-    <aside id="play-roster" aria-label="Teams"></aside>
+    <aside id="ticker" aria-label="Events"></aside>
   </section>
 
   <section id="over" class="screen" aria-label="Game over">
     <div id="winner"></div>
+    <div id="mvp-line"></div>
+    <div id="over-bars"></div>
   </section>
 </main>
 
-<div id="steal-flash" class="overlay"></div>
-<div id="steal-win" class="overlay"></div>
-
 <footer id="controls">
-  <button id="start" disabled>Start match</button>
-  <label>Duration (s) <input id="duration" type="number" min="10" value="300"></label>
   <button id="reset" class="secondary" disabled>Reset to lobby</button>
-  <button id="refresh-lan" class="secondary">Refresh join URL</button>
-  <span id="status" class="muted" role="status">Waiting for server…</span>
+  <span id="status" class="muted" role="status"></span>
 </footer>
 <button id="controls-toggle" title="Show/hide host controls">⚙</button>
 <div id="toast" class="toast" role="alert" hidden></div>
@@ -42,119 +57,189 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-let socket, phase = 'lobby', teams = [], players = [], holder = null;
-let endsAtMs = 0, offset = 0, toastTimeout, stealWinTimeout;
+const MAP_GRADIENTS = {
+  workshop: 'linear-gradient(140deg,#5b2a12,#a4531f 55%,#3a1d0c)',
+  frozen_pond: 'linear-gradient(140deg,#0b2a4a,#1e6aa8 55%,#082038)',
+  rooftops: 'linear-gradient(140deg,#1b1030,#4b2a6e 55%,#0d0720)'
+};
+let roomCode = '', socket, phase = 'lobby', teams = [], players = [], maps = [], mapId = null;
+let holder = null, endsAtMs = 0, startsAtMs = 0, offset = 0, overtime = false;
+let screenConnected = false, events = [], stats = { holdMs: {}, steals: {} };
+let toastTimeout;
+try { roomCode = sessionStorage.getItem('christmas-heist-host-room') || ''; } catch (_) {}
 
+const now = () => Date.now() + offset;
+const team = id => teams.find(t => t.id === id);
 function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimeout); toastTimeout = setTimeout(() => $('toast').hidden = true, 4500); }
-function team(id) { return teams.find(t => t.id === id); }
+function send(type, fields = {}) { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, ...fields })); else toast('Disconnected. Reconnecting…'); }
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id); }
 
-function chip(t, holding) {
-  const members = players.filter(p => p.teamId === t.id).map(p => p.name);
-  return `<div class="chip${holding ? ' holding' : ''}" style="background:${t.color}">${escapeHtml(t.name)}<span class="members">${members.map(escapeHtml).join(', ') || '—'}</span></div>`;
+async function createParty() {
+  try {
+    const r = await fetch('/rooms', { method: 'POST' });
+    if (!r.ok) throw 0;
+    const d = await r.json();
+    joinRoom(d.code);
+  } catch (_) { toast('Could not create a room'); }
 }
-function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
-function renderRoster() {
-  const chips = teams.map(t => chip(t, holder && holder.teamId === t.id));
-  const teamless = players.filter(p => !p.teamId).map(p => escapeHtml(p.name)).join(', ');
-  if (teamless) chips.push(`<div class="chip solo">No team<span class="members">${teamless}</span></div>`);
-  $('roster').innerHTML = chips.join('');
-  $('play-roster').innerHTML = chips.join('');
-  $('player-count').textContent = `${players.length} player${players.length === 1 ? '' : 's'}`;
-}
-
-function render() {
-  const connected = socket?.readyState === WebSocket.OPEN;
-  $('start').disabled = !connected || phase !== 'lobby';
-  $('reset').disabled = !connected;
-  const holderTeam = holder && team(holder.teamId);
-  $('status').textContent = `Phase: ${phase} · Holder: ${holderTeam ? holderTeam.name : 'neutral'}`;
-  const seconds = Math.max(0, Math.ceil((endsAtMs - Date.now() - offset) / 1000));
-  const clock = $('clock');
-  clock.textContent = endsAtMs ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2,'0')}` : '--:--';
-  clock.classList.toggle('urgent', endsAtMs && seconds <= 30 && phase === 'playing');
-  const banner = $('holder-banner');
-  if (holderTeam) { banner.textContent = `🎁 ${holderTeam.name} HOLDS THE GIFT`; banner.style.background = holderTeam.color; banner.style.color = '#0b1020'; banner.classList.remove('neutral'); }
-  else { banner.textContent = 'THE GIFT IS NEUTRAL — STEAL IT'; banner.style.background = ''; banner.style.color = ''; banner.classList.add('neutral'); }
-  showScreen(phase === 'over' ? 'over' : phase);
-  renderRoster();
+async function joinRoom(code) {
+  code = code.toUpperCase();
+  try {
+    const r = await fetch(`/rooms/${code}`);
+    if (r.status === 404) { toast('Room not found'); return; }
+    if (!r.ok) { toast('Server error'); return; }
+  } catch (_) { toast('Could not reach the server'); return; }
+  roomCode = code;
+  try { sessionStorage.setItem('christmas-heist-host-room', code); } catch (_) {}
+  connect();
 }
 
-function send(type, fields = {}) { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({type, ...fields})); else toast('Disconnected. Reconnecting…'); }
+function connect() {
+  if (!roomCode || (socket && socket.readyState <= WebSocket.OPEN)) return;
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws?role=host&room=${encodeURIComponent(roomCode)}`);
+  socket.onopen = () => { $('offline').hidden = true; phase = 'lobby'; render(); };
+  socket.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } receive(m); };
+  socket.onerror = () => socket.close();
+  socket.onclose = () => { $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false; setTimeout(connect, 1500); };
+}
 
 function receive(m) {
-  switch(m.type) {
+  switch (m.type) {
     case 'lobby_state':
-      phase = m.phase; teams = m.teams; players = m.players || players;
-      if (phase === 'lobby') { holder = null; endsAtMs = 0; $('steal-flash').classList.remove('show'); $('steal-win').classList.remove('show'); }
+      players = m.players || players; teams = m.teams || teams;
+      if (m.phase) phase = m.phase;
+      maps = m.maps || maps; mapId = m.mapId;
+      screenConnected = !!m.screenConnected;
+      if (phase === 'lobby') { holder = null; endsAtMs = 0; overtime = false; events = []; stats = { holdMs: {}, steals: {} }; }
       break;
-    case 'team_update': teams = m.teams; break;
+    case 'team_update': teams = m.teams || teams; break;
+    case 'phase':
+      phase = m.phase;
+      if (m.serverNowMs) offset = m.serverNowMs - Date.now();
+      if (m.startsAtMs) startsAtMs = m.startsAtMs;
+      break;
+    case 'timer':
+      endsAtMs = m.endsAtMs; overtime = !!m.overtime;
+      if (m.serverNowMs) offset = m.serverNowMs - Date.now();
+      break;
+    case 'holder_change':
+      holder = m.teamId == null ? null : { teamId: m.teamId, name: m.name };
+      break;
+    case 'event': events.push(m.text || m.kind); if (events.length > 8) events.shift(); break;
+    case 'stats_update': stats = { holdMs: m.holdMs || {}, steals: m.steals || {} }; break;
     case 'game_state':
-      phase = m.phase; teams = m.teams; holder = m.holder; endsAtMs = m.timerEndsAtMs; offset = m.serverNowMs - Date.now();
+      phase = m.phase || phase; mapId = m.mapId || mapId;
+      holder = m.holder || null; endsAtMs = m.timerEndsAtMs || 0; overtime = !!m.overtime;
+      if (m.serverNowMs) offset = m.serverNowMs - Date.now();
+      if (Array.isArray(m.players)) players = m.players.map(p => ({ name: p.name, teamId: p.teamId, connected: true }));
       break;
-    case 'holder_change': holder = m.teamId == null ? null : {teamId:m.teamId, name:m.name}; break;
-    case 'timer': endsAtMs = m.endsAtMs; offset = m.serverNowMs - Date.now(); break;
-    case 'steal_attempt': {
-      const t = team(m.attackerTeamId);
-      $('steal-flash').innerHTML = `⚠ HEIST IN PROGRESS<br>${t ? `<span style="color:${t.color}">${escapeHtml(t.name)}</span>` : escapeHtml(m.attackerName)} — DEFEND!`;
-      $('steal-flash').classList.add('show');
+    case 'game_over':
+      phase = 'over';
+      stats = { holdMs: m.holdMs || stats.holdMs, steals: m.steals || stats.steals };
+      $('winner').textContent = m.draw ? '⛄ DRAW — the gift remains unstolen' : `👑 ${(m.winnerTeam && m.winnerTeam.name) || 'Team'} WINS!`;
+      $('winner').style.color = (!m.draw && m.winnerTeam && m.winnerTeam.color) ? m.winnerTeam.color : '';
+      $('mvp-line').textContent = m.mvp ? `MVP: ${m.mvp.name} — ${(m.mvp.holdMs / 1000).toFixed(0)}s held, ${m.mvp.steals} steals` : '';
       break;
-    }
-    case 'steal_result': {
-      $('steal-flash').classList.remove('show');
-      if (m.success) {
-        holder = m.newHolder;
-        const t = team(m.attackerTeamId);
-        $('steal-win').innerHTML = `🎁 ${t ? escapeHtml(t.name) : escapeHtml(m.attackerName)} STOLE THE GIFT!`;
-        $('steal-win').classList.add('show');
-        clearTimeout(stealWinTimeout);
-        stealWinTimeout = setTimeout(() => $('steal-win').classList.remove('show'), 3000);
-      }
-      break;
-    }
-    case 'cooldown': break;
-    case 'game_over': {
-      phase = 'over'; holder = m.draw ? null : {teamId:m.winnerTeamId};
-      $('steal-flash').classList.remove('show'); $('steal-win').classList.remove('show');
-      $('winner').textContent = m.draw ? 'The Gift Remains Unstolen — DRAW' : `${m.winnerTeam?.name || team(m.winnerTeamId)?.name || 'Winner'} 🎄👑`;
-      if (!m.draw && m.winnerTeam?.color) $('winner').style.color = m.winnerTeam.color;
-      break;
-    }
-    case 'error': toast(m.msg); break;
+    case 'error': toast(m.msg || m.code); break;
   }
   render();
 }
 
-function connect() {
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws?role=viewer`);
-  socket.onopen = () => { $('offline').hidden = true; render(); };
-  socket.onmessage = event => { let message; try { message = JSON.parse(event.data); } catch (_) { toast('Received an unreadable message.'); return; } receive(message); };
-  socket.onerror = () => socket.close();
-  socket.onclose = () => { $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false; render(); setTimeout(connect, 1500); };
+function chip(t, holding) {
+  const members = t.members || players.filter(p => p.teamId === t.id).map(p => p.name);
+  const names = members.map(n =>
+    `${escapeHtml(n)}${players.some(p => p.name === n && p.connected === false) ? ' 💤' : ''}<button class="kick" data-name="${escapeHtml(n)}" title="Kick">✕</button>`
+  ).join(' ') || '—';
+  return `<div class="chip${holding ? ' holding' : ''}" style="background:${t.color}">${escapeHtml(t.name)}<span class="members">${names}</span></div>`;
 }
 
-async function loadLan() {
-  try {
-    const response = await fetch('/lan'); if (!response.ok) throw new Error('LAN request failed');
-    const text = (await response.text()).trim(); let value;
-    try { const data = JSON.parse(text); value = typeof data === 'string' ? data : data.url; } catch (_) { value = text; }
-    const url = new URL(value); if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid join URL');
-    $('join-url').textContent = url.href; $('join-url').href = url.href;
-    // QR encodes the same LAN URL server-side; cache-bust so it stays fresh.
-    $('qr').hidden = false; $('qr').src = `/qr.png?t=${Date.now()}`;
-  } catch (_) {
-    $('join-url').removeAttribute('href'); $('join-url').textContent = 'Join URL unavailable — check server';
-    $('qr').hidden = true;
+function renderRoster() {
+  const chips = teams.map(t => chip(t, holder && holder.teamId === t.id));
+  const teamless = players.filter(p => !p.teamId).map(p =>
+    `${escapeHtml(p.name)}<button class="kick" data-name="${escapeHtml(p.name)}" title="Kick">✕</button>`).join(' ');
+  if (teamless) chips.push(`<div class="chip solo">No team<span class="members">${teamless}</span></div>`);
+  $('roster').innerHTML = chips.join('');
+  document.querySelectorAll('#roster .kick').forEach(b => b.onclick = () => send('host_kick', { name: b.dataset.name }));
+}
+
+function renderMaps() {
+  const picker = $('map-picker'); picker.replaceChildren();
+  for (const m of maps) {
+    const card = document.createElement('button'); card.className = 'map-option';
+    card.classList.toggle('selected', m.id === mapId);
+    card.innerHTML = `<span class="map-tile" style="background:${MAP_GRADIENTS[m.id] || 'linear-gradient(140deg,#333,#555)'}">${escapeHtml(m.id)}</span><b>${escapeHtml(m.name)}</b><small>${escapeHtml(m.desc)}</small>`;
+    card.onclick = () => send('host_select_map', { mapId: m.id });
+    picker.append(card);
   }
 }
 
+function renderBars(node) {
+  const max = Math.max(1, ...Object.values(stats.holdMs || {}));
+  node.innerHTML = teams.map(t => {
+    const ms = (stats.holdMs && stats.holdMs[t.id]) || 0;
+    return `<div class="bar-row"><span style="color:${t.color}">${escapeHtml(t.name)}</span><div class="bar"><i style="width:${(ms / max * 100).toFixed(1)}%;background:${t.color}"></i></div><em>${(ms / 1000).toFixed(0)}s</em></div>`;
+  }).join('');
+}
+
+function render() {
+  const connected = socket && socket.readyState === WebSocket.OPEN;
+  if (!roomCode) { showScreen('create'); return; }
+
+  // Start gate: >= 2 teams with >=1 member each + Unity screen connected.
+  const filled = teams.filter(t => (t.members || []).length > 0).length;
+  let reason = '';
+  if (phase !== 'lobby') reason = 'Match already started';
+  else if (!screenConnected) reason = 'Waiting for the game screen (Unity)…';
+  else if (filled < 2) reason = 'Need at least 2 teams with players';
+  $('start').disabled = !connected || !!reason;
+  $('start-reason').textContent = reason;
+  $('reset').disabled = !connected;
+  $('status').textContent = `Room ${roomCode} · Phase: ${phase}`;
+
+  $('big-code').textContent = roomCode;
+  const qrSrc = `/qr.png?room=${encodeURIComponent(roomCode)}`;
+  if ($('qr').dataset.room !== roomCode) { $('qr').dataset.room = roomCode; $('qr').src = qrSrc; }
+  $('join-url').textContent = `${location.origin}/?room=${roomCode}`;
+  $('join-url').href = $('join-url').textContent;
+  const badge = $('screen-status');
+  badge.textContent = screenConnected ? '⬤ screen connected' : '⬤ screen offline';
+  badge.classList.toggle('off', !screenConnected);
+
+  const seconds = Math.max(0, Math.ceil((endsAtMs - now()) / 1000));
+  const clock = $('clock');
+  clock.textContent = endsAtMs ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '--:--';
+  clock.classList.toggle('urgent', endsAtMs > 0 && seconds <= 30 && phase === 'playing');
+  const banner = $('holder-banner');
+  const ht = holder && team(holder.teamId);
+  if (ht) { banner.textContent = `🎁 ${ht.name.toUpperCase()} HOLDS — ${holder.name}`; banner.style.background = ht.color; banner.style.color = '#111'; }
+  else { banner.textContent = '🎁 GIFT IS LOOSE'; banner.style.background = '#e9c46a'; banner.style.color = '#111'; }
+
+  const cd = $('countdown-overlay');
+  if (phase === 'countdown') { cd.hidden = false; cd.textContent = startsAtMs > now() ? Math.ceil((startsAtMs - now()) / 1000) : 'GO!'; }
+  else cd.hidden = true;
+  $('paused-overlay').hidden = phase !== 'paused';
+
+  $('ticker').innerHTML = events.slice(-6).map(e => `<div>${escapeHtml(e)}</div>`).join('');
+  renderBars($('hold-bars')); renderBars($('over-bars'));
+
+  showScreen(phase === 'over' ? 'over' : phase === 'lobby' ? 'lobby' : 'playing');
+  renderRoster(); renderMaps();
+}
+
+$('create-party').onclick = createParty;
+$('rejoin-code').addEventListener('input', () => {
+  $('rejoin-code').value = $('rejoin-code').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+});
+$('rejoin-btn').onclick = () => { const c = $('rejoin-code').value; if (/^[A-Z]{4}$/.test(c)) joinRoom(c); else toast('Enter the 4-letter code'); };
 $('start').onclick = () => {
-  const duration = Number($('duration').value);
-  send('host_start', {durationSec: Number.isFinite(duration) && duration > 0 ? duration : 300});
+  const d = Number($('duration').value);
+  send('host_start', { durationSec: Number.isFinite(d) && d > 0 ? d : 240 });
 };
-$('reset').onclick = () => { if (confirm('Reset the match and clear all teams?')) send('host_reset'); };
-$('refresh-lan').onclick = loadLan;
+$('reset').onclick = () => { if (confirm('Reset to lobby? Teams and players are kept.')) send('host_reset'); };
 $('controls-toggle').onclick = () => $('controls').classList.toggle('hidden');
-setInterval(render, 250); connect(); loadLan();
-</script></body></html>
+
+$('rejoin-code').value = roomCode; // prefill with the previously created room, if any
+setInterval(render, 250);
+</script>
+</body></html>

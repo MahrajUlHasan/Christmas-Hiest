@@ -1,30 +1,139 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Christmas Heist</title><link rel="stylesheet" href="style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Christmas Heist</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <div id="offline" class="banner" role="status">Connecting…</div>
 <div id="flash" aria-hidden="true" hidden></div>
 <div id="snow" aria-hidden="true" hidden></div>
 <main>
 <p class="eyebrow">A festive battle for the gift</p><h1>🎄 Christmas Heist</h1>
-<section id="join" class="screen active"><h2>Join the heist</h2><form id="hello-form"><label for="player-name">Your name</label><input id="player-name" autocomplete="nickname" required><button id="join-button">Join</button></form></section>
-<section id="teams" class="screen"><h2>Choose your crew</h2><div id="team-list"></div><form id="create-form"><label for="team-name">New team name</label><input id="team-name" required autocomplete="off"><button>Create team</button></form></section>
-<section id="lobby" class="screen"><h2>Waiting for host…</h2><p class="muted">The host will start the heist when everyone is in.</p><div class="card"><p>Your team</p><div id="my-team" class="holder"></div></div><h3>Live roster</h3><div id="roster"></div></section>
-<section id="game" class="screen"><p>Gift holder</p><div id="holder" class="holder"></div><div id="clock" class="timer" aria-label="Time remaining">--:--</div><div id="feedback" class="feedback" role="status"></div><button id="action" class="action" disabled>STEAL THE GIFT</button><p id="restriction" class="muted" role="status"></p></section>
-<section id="over" class="screen"><div id="crown" class="crown" aria-hidden="true">👑</div><h2 id="over-title">Heist complete</h2><div id="winner" class="holder"></div><p id="over-sub">Waiting for the host to reset…</p></section>
-</main><div id="toast" class="toast" role="alert" hidden></div>
+
+<section id="join" class="screen active" aria-label="Join">
+  <h2>Join the heist</h2>
+  <form id="hello-form">
+    <div id="room-field">
+      <label for="room-code">Room code</label>
+      <input id="room-code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XMAS">
+    </div>
+    <p id="room-fixed" class="card room-fixed" hidden></p>
+    <label for="player-name">Your name</label>
+    <input id="player-name" maxlength="16" autocomplete="nickname" required>
+    <button id="join-button">Join</button>
+  </form>
+</section>
+
+<section id="teams" class="screen" aria-label="Teams">
+  <h2>Choose your crew</h2>
+  <div id="team-list"></div>
+  <button id="leave-team" class="secondary" hidden>Leave my team</button>
+  <form id="create-form">
+    <label for="team-name">New team name</label>
+    <input id="team-name" required autocomplete="off" maxlength="40">
+    <button>Create team</button>
+  </form>
+</section>
+
+<section id="lobby" class="screen" aria-label="Lobby">
+  <h2>Waiting for host…</h2>
+  <p class="muted">The host starts the heist when everyone is in.</p>
+  <div class="card"><p>Your team</p><div id="my-team" class="holder"></div><ul id="teammates"></ul></div>
+  <div id="map-card" class="card map-card"></div>
+  <h3>Live roster</h3>
+  <div id="roster"></div>
+</section>
+
+<section id="game" class="screen" aria-label="Game controls">
+  <header id="topbar">
+    <div id="clock" class="timer" aria-label="Time remaining">--:--</div>
+    <div id="holder-banner">GIFT IS LOOSE</div>
+  </header>
+  <p id="you-line"></p>
+  <div id="controls-area">
+    <div id="stick-zone" aria-label="Move joystick">
+      <div id="stick-base"><div id="stick-knob"></div></div>
+    </div>
+    <div id="buttons">
+      <button id="dash-btn" class="ctl"><span class="ctl-cd"></span><span class="ctl-label">DASH</span></button>
+      <button id="item-btn" class="ctl" disabled>
+        <img id="item-sprite" alt="" hidden>
+        <span id="item-name" class="ctl-label">ITEM</span>
+        <small id="item-desc"></small>
+        <small id="item-hint"></small>
+      </button>
+      <button id="pass-btn" class="ctl" hidden>PASS</button>
+    </div>
+  </div>
+  <div id="statuses" aria-label="Status effects"></div>
+  <div id="ticker" aria-label="Recent events"></div>
+  <div id="coal-overlay" class="game-overlay" hidden>🪨 NAUGHTY!<br><small>Your controls are reversed</small></div>
+  <div id="countdown-overlay" class="game-overlay" hidden></div>
+  <div id="paused-overlay" class="game-overlay" hidden>Screen disconnected<br><small>Waiting for the big screen…</small></div>
+</section>
+
+<section id="over" class="screen" aria-label="Game over">
+  <div id="crown" class="crown" aria-hidden="true">👑</div>
+  <h2 id="over-title">Heist complete</h2>
+  <div id="winner" class="holder"></div>
+  <p id="my-stats" class="muted"></p>
+  <p id="over-sub">Waiting for the host to reset…</p>
+</section>
+</main>
+<div id="toast" class="toast" role="alert" hidden></div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-let name = '', socket, identified = false, phase = 'lobby', teams = [], players = [], holder = null, steal = null;
-let cooldowns = {}, graceUntilMs = 0, endsAtMs = 0, offset = 0, winner = null, feedbackUntil = 0, toastTimeout, audioCtx, fxBuilt = false;
-try { name = sessionStorage.getItem('christmas-heist-name') || ''; } catch (_) {}
+
+// --- Item catalog: same data as shared/items.json (copied to phone/items.json
+// because the server only serves phone/). Fetched at boot; this is the fallback.
+const FALLBACK_ITEMS = {
+  candy_cane:{name:'Candy Cane Hook',desc:'Hook the nearest enemy within 5u and yank them to you.',sprite:'item_candy_cane.png',aimed:true},
+  snowball:{name:'Snowball',desc:'Throw it. Hit stuns 1.5s; a stunned carrier drops the gift.',sprite:'item_snowball.png',aimed:true},
+  eggnog:{name:'Eggnog',desc:'+50% speed for 4s.',sprite:'item_eggnog.png'},
+  ice_patch:{name:'Ice Patch',desc:'Drop ice under you for 8s. Enemies slide, your team doesn\'t.',sprite:'item_ice_patch.png'},
+  tinsel_shield:{name:'Tinsel Shield',desc:'6s shield. Blocks the next steal, hook or snowball.',sprite:'item_tinsel_shield.png'},
+  mistletoe_trap:{name:'Mistletoe Trap',desc:'Hidden trap under you for 20s. First enemy on it is frozen 2s.',sprite:'item_mistletoe_trap.png'},
+  coal:{name:'Lump of Coal',desc:'Throw it. Hit reverses the target\'s controls for 3s.',sprite:'item_coal.png',aimed:true},
+  reindeer_bell:{name:'Reindeer Bell',desc:'Your whole team gets +30% speed for 5s.',sprite:'item_reindeer_bell.png'},
+  santa_sack:{name:'Santa\'s Sack',desc:'Carrier only. Hide the gift for 3s: unstealable, but you crawl.',sprite:'item_santa_sack.png',carrierOnly:true}
+};
+let ITEMS = FALLBACK_ITEMS;
+fetch('items.json').then(r => r.ok ? r.json() : null).then(d => {
+  if (d && Array.isArray(d.items)) { ITEMS = {}; for (const it of d.items) ITEMS[it.id] = it; render(); }
+}).catch(() => {});
+
+const STATUS_LABEL = { stunned:'STUNNED', frozen:'FROZEN', slowed:'SLOWED', sped:'SPED', reversed:'REVERSED', shielded:'SHIELDED', grace:'GRACE', sacked:'SACKED', on_ice:'ON ICE', cooldown_pass:'PASS CD' };
+const MAP_GRADIENTS = {
+  workshop: 'linear-gradient(140deg,#5b2a12,#a4531f 55%,#3a1d0c)',
+  frozen_pond: 'linear-gradient(140deg,#0b2a4a,#1e6aa8 55%,#082038)',
+  rooftops: 'linear-gradient(140deg,#1b1030,#4b2a6e 55%,#0d0720)'
+};
+
+let name = '', roomCode = '', socket, helloSent = false, identified = false;
+let phase = 'lobby', teams = [], players = [], maps = [], mapId = null;
+let holder = null; // {teamId, name} | null
+let endsAtMs = 0, startsAtMs = 0, offset = 0, overtime = false;
+let pstate = { item: null, carrying: false, statuses: [], dashReadyAtMs: 0 };
+let events = [], winner = null, stats = { holdMs: {}, steals: {} };
+let toastTimeout, audioCtx, fxBuilt = false, seq = 0;
+let stickMove = { x: 0, y: 0 }, stickId = null, stickTimer = null;
+
+try { name = sessionStorage.getItem('christmas-heist-name') || ''; roomCode = sessionStorage.getItem('christmas-heist-room') || ''; } catch (_) {}
+const params = new URLSearchParams(location.search);
+const urlRoom = (params.get('room') || '').toUpperCase();
+const urlName = params.get('name') || '';
+if (urlRoom) roomCode = urlRoom;
+if (urlName) name = urlName.slice(0, 16);
 $('player-name').value = name;
-const now = () => Date.now() + offset;
-const ownTeam = () => players.find(p => p.name === name)?.teamId;
+$('room-code').value = roomCode;
+
+const now = () => Date.now() + offset; // server-relative ms
 const team = id => teams.find(t => t.id === id);
+const me = () => players.find(p => p.name === name);
+const myTeamId = () => (me() && me().teamId) || null;
+const isReversed = () => pstate.statuses.some(s => s.kind === 'reversed' && s.untilMs > now());
+
 function toast(msg) { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastTimeout); toastTimeout = setTimeout(() => $('toast').hidden = true, 4500); }
-function send(type, fields = {}) { if (socket?.readyState !== WebSocket.OPEN) { toast('Disconnected. Reconnecting…'); return false; } socket.send(JSON.stringify({type, ...fields})); return true; }
+function send(type, fields = {}) { if (socket?.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify({ type, ...fields })); return true; }
 function buzz(pattern) { if ('vibrate' in navigator) try { navigator.vibrate(pattern); } catch (_) {} }
 function beep(freq, dur = .12, type = 'square', delay = 0, vol = .12) {
   if (!audioCtx) return;
@@ -36,9 +145,10 @@ function beep(freq, dur = .12, type = 'square', delay = 0, vol = .12) {
 function sting(kind) {
   if (!audioCtx) return;
   if (kind === 'steal') { beep(523, .1); beep(659, .1, 'square', .1); beep(784, .18, 'square', .2); }
-  else if (kind === 'defend') { beep(880, .09, 'sawtooth', 0, .09); beep(880, .09, 'sawtooth', .16, .09); }
+  else if (kind === 'pickup') { beep(660, .08, 'triangle'); beep(880, .1, 'triangle', .09); }
+  else if (kind === 'hit') { beep(330, .12, 'sawtooth'); beep(220, .18, 'sawtooth', .12); }
   else if (kind === 'fail') { beep(330, .12, 'triangle'); beep(220, .2, 'triangle', .12); }
-  else if (kind === 'win') { [523,659,784,1047,784,1047].forEach((f, i) => beep(f, .16, 'triangle', i * .13, .1)); }
+  else if (kind === 'win') { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, .16, 'triangle', i * .13, .1)); }
 }
 function flash() { const f = $('flash'); f.hidden = false; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 function buildFx() {
@@ -58,130 +168,363 @@ function confetti() {
   }
   $('over').append(frag);
 }
-function teamLabel(node, value, fallback = 'NEUTRAL') {
+function teamLabel(node, t, fallback = 'NEUTRAL') {
   node.replaceChildren();
-  if (value) { const dot = document.createElement('span'); dot.className = 'dot'; if (/^#[0-9a-f]{6}$/i.test(value.color)) dot.style.setProperty('--team-color', value.color); node.append(dot); }
-  node.append(document.createTextNode(value?.name || fallback));
+  if (t) { const dot = document.createElement('span'); dot.className = 'dot'; if (/^#[0-9a-f]{6}$/i.test(t.color)) dot.style.setProperty('--team-color', t.color); node.append(dot); }
+  node.append(document.createTextNode(t ? t.name : fallback));
 }
-function showFeedback(text) { $('feedback').textContent = text; feedbackUntil = now() + 4000; }
+
+// ---------- Joystick ----------
+// AXIS CONVENTION: move.x is right-positive, move.y is DOWN-positive
+// (matching screen/CSS pixel direction). Unity adapts to its own axes.
+// Vector is normalized to length <= 1 inside a ~60px radius stick.
+const STICK_RADIUS = 60;
+const zone = $('stick-zone'), base = $('stick-base'), knob = $('stick-knob');
+let origin = null;
+function setKnob(dx, dy) { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
+function updateStick(e) {
+  const rect = base.getBoundingClientRect();
+  let dx = e.clientX - origin.x, dy = e.clientY - origin.y;
+  const len = Math.hypot(dx, dy);
+  if (len > STICK_RADIUS) { dx = dx / len * STICK_RADIUS; dy = dy / len * STICK_RADIUS; }
+  setKnob(dx, dy);
+  stickMove = { x: Math.max(-1, Math.min(1, dx / STICK_RADIUS)), y: Math.max(-1, Math.min(1, dy / STICK_RADIUS)) };
+}
+function pushInput() {
+  if (phase !== 'playing' && phase !== 'countdown' && phase !== 'paused') return;
+  let x = stickMove.x, y = stickMove.y;
+  if (isReversed()) { x = -x; y = -y; } // phone-side inversion for "naughty" coal status
+  send('input', { move: { x: +x.toFixed(3), y: +y.toFixed(3) }, seq: ++seq });
+}
+zone.addEventListener('pointerdown', e => {
+  if (stickId !== null) return;
+  stickId = e.pointerId; origin = { x: e.clientX, y: e.clientY };
+  zone.setPointerCapture(e.pointerId);
+  base.style.left = (e.clientX - zone.getBoundingClientRect().left) + 'px';
+  base.style.top = (e.clientY - zone.getBoundingClientRect().top) + 'px';
+  base.hidden = false; updateStick(e);
+  if (!stickTimer) stickTimer = setInterval(pushInput, 66); // ~15 Hz
+  pushInput();
+});
+zone.addEventListener('pointermove', e => { if (e.pointerId === stickId) updateStick(e); });
+function endStick(e) {
+  if (e.pointerId !== stickId) return;
+  stickId = null; origin = null; stickMove = { x: 0, y: 0 };
+  base.hidden = true; setKnob(0, 0);
+  if (stickTimer) { clearInterval(stickTimer); stickTimer = null; }
+  send('input', { move: { x: 0, y: 0 }, seq: ++seq });
+}
+zone.addEventListener('pointerup', endStick);
+zone.addEventListener('pointercancel', endStick);
+
+$('dash-btn').addEventListener('click', () => { if (send('dash')) buzz(30); });
+$('item-btn').addEventListener('click', () => { if (send('use_item')) { buzz(30); sting('pickup'); } });
+$('pass-btn').addEventListener('click', () => { if (send('pass')) buzz([40, 40, 40]); });
+
+// ---------- Rendering ----------
 function render() {
-  const mine = ownTeam();
-  const screen = !identified ? 'join' : phase === 'over' ? 'over' : phase === 'playing' ? 'game' : mine ? 'lobby' : 'teams';
+  const mine = myTeamId();
+  let screen = 'join';
+  if (identified) {
+    if (phase === 'over') screen = 'over';
+    else if (phase !== 'lobby') screen = 'game';
+    else screen = mine ? 'lobby' : 'teams';
+  }
   document.querySelectorAll('.screen').forEach(el => el.classList.toggle('active', el.id === screen));
   $('snow').hidden = !(fxBuilt && (screen === 'lobby' || screen === 'over'));
-  $('join-button').disabled = socket?.readyState !== WebSocket.OPEN || !$('player-name').value.trim();
+  $('join-button').disabled = !nameOk() || !roomOk();
+
+  // Teams
   $('team-list').replaceChildren();
   for (const t of teams) {
     const row = document.createElement('div'); row.className = 'card team-row';
     const details = document.createElement('div'); details.className = 'details'; teamLabel(details, t);
-    const count = document.createElement('small'); count.style.display = 'block'; count.textContent = `${players.filter(p => p.teamId === t.id).length} members`; details.append(count);
-    const button = document.createElement('button'); button.textContent = 'Join'; button.disabled = socket?.readyState !== WebSocket.OPEN; button.onclick = () => send('join_team', {teamId:t.id});
+    const count = document.createElement('small'); count.style.display = 'block';
+    const n = (t.members || players.filter(p => p.teamId === t.id).map(p => p.name)).length;
+    count.textContent = `${n}/5 members`;
+    details.append(count);
+    const button = document.createElement('button'); button.textContent = t.id === mine ? 'Joined ✓' : 'Join';
+    button.disabled = t.id === mine || n >= 5;
+    button.onclick = () => send('join_team', { teamId: t.id });
     row.append(details, button); $('team-list').append(row);
   }
+  $('leave-team').hidden = !mine;
+
+  // Lobby
   teamLabel($('my-team'), team(mine), 'No team');
+  $('teammates').replaceChildren();
+  for (const p of players.filter(p => p.teamId === mine)) {
+    const li = document.createElement('li'); li.textContent = p.name + (p.connected === false ? ' (offline)' : '') + (p.name === name ? ' ← you' : '');
+    $('teammates').append(li);
+  }
+  const mc = $('map-card'); mc.replaceChildren();
+  const m = maps.find(x => x.id === mapId) || maps[0];
+  if (m) {
+    const tile = document.createElement('div'); tile.className = 'map-tile';
+    tile.style.background = MAP_GRADIENTS[m.id] || 'linear-gradient(140deg,#333,#555)';
+    tile.textContent = m.thumb ? m.thumb.replace(/\.\w+$/, '') : m.id;
+    const info = document.createElement('div');
+    const h = document.createElement('h3'); h.textContent = m.name;
+    const d = document.createElement('p'); d.className = 'muted'; d.textContent = m.desc;
+    info.append(h, d); mc.append(tile, info);
+  }
   $('roster').replaceChildren();
   for (const t of teams) {
-    const card = document.createElement('div'); card.className = 'card'; const heading = document.createElement('h3'); teamLabel(heading, t);
-    const list = document.createElement('ul'); for (const p of players.filter(p => p.teamId === t.id)) { const li = document.createElement('li'); li.textContent = p.name; list.append(li); }
+    const card = document.createElement('div'); card.className = 'card';
+    const heading = document.createElement('h3'); teamLabel(heading, t);
+    const list = document.createElement('ul');
+    const members = t.members || players.filter(p => p.teamId === t.id).map(p => p.name);
+    for (const mn of members) { const li = document.createElement('li'); li.textContent = mn; list.append(li); }
     card.append(heading, list); $('roster').append(card);
   }
-  teamLabel($('holder'), holder ? team(holder.teamId) : null, holder ? holder.teamId : 'NEUTRAL');
+  const noTeam = players.filter(p => !p.teamId);
+  if (noTeam.length) {
+    const card = document.createElement('div'); card.className = 'card';
+    const h = document.createElement('h3'); h.textContent = 'No team yet';
+    const list = document.createElement('ul');
+    for (const p of noTeam) { const li = document.createElement('li'); li.textContent = p.name; list.append(li); }
+    card.append(h, list); $('roster').append(card);
+  }
+
+  // Game top bar
+  const ht = holder && team(holder.teamId);
+  const banner = $('holder-banner');
+  if (ht) { banner.textContent = `🎁 ${ht.name.toUpperCase()} HOLDS`; banner.style.background = ht.color; banner.style.color = '#111'; }
+  else { banner.textContent = '🎁 GIFT IS LOOSE'; banner.style.background = '#e9c46a'; banner.style.color = '#111'; }
+  const mt = team(mine);
+  $('you-line').textContent = `You: ${name}${mt ? ' · ' + mt.name : ' · no team'}${holder && holder.name === name ? ' · 🎁 YOU HOLD THE GIFT' : ''}`;
+
+  // Item button
+  const item = pstate.item && ITEMS[pstate.item];
+  $('item-name').textContent = item ? item.name : (pstate.item ? pstate.item : 'ITEM');
+  $('item-desc').textContent = item ? item.desc : '';
+  $('item-hint').textContent = !pstate.item ? 'No item — grab one on the map' : (item && item.aimed ? 'aim with joystick' : '');
+  const sprite = $('item-sprite');
+  if (item && item.sprite) { sprite.src = 'sprites/' + item.sprite; sprite.hidden = false; sprite.onerror = () => { sprite.hidden = true; }; }
+  else sprite.hidden = true;
+  $('item-btn').disabled = !pstate.item || phase !== 'playing';
+  $('item-btn').classList.toggle('carrier-only-blocked', !!(item && item.carrierOnly && !pstate.carrying));
+  if (item && item.carrierOnly && !pstate.carrying) { $('item-btn').disabled = true; $('item-hint').textContent = 'carrier only'; }
+  $('pass-btn').hidden = !pstate.carrying;
+
+  // Ticker
+  $('ticker').replaceChildren();
+  for (const ev of events.slice(-3)) { const d = document.createElement('div'); d.textContent = ev; $('ticker').append(d); }
+
+  // Game over
   if (winner) {
     if (winner.draw) {
       teamLabel($('winner'), null, 'The Gift Remains Unstolen');
-      $('over-title').textContent = '⛄ So close…';
-      $('crown').textContent = '⛄';
-      $('over-sub').textContent = 'Nobody held the gift when time ran out. Waiting for the host to reset…';
+      $('over-title').textContent = '⛄ So close…'; $('crown').textContent = '⛄';
     } else {
       teamLabel($('winner'), winner.team, winner.id);
-      $('over-title').textContent = winner.team?.name ? `${winner.team.name} wins the heist!` : 'Heist complete';
+      $('over-title').textContent = winner.team && winner.team.name ? `${winner.team.name} wins the heist!` : 'Heist complete';
       $('crown').textContent = '👑';
-      $('over-sub').textContent = mine === winner.id ? 'Your crew takes the gift! Waiting for the host to reset…' : 'Waiting for the host to reset…';
     }
+    const steals = stats.steals && stats.steals[name] ? stats.steals[name] : 0;
+    const holdMs = mine && stats.holdMs && stats.holdMs[mine] ? stats.holdMs[mine] : 0;
+    const mvp = winner.mvp && winner.mvp.name === name ? ' · 🏆 MVP!' : '';
+    $('my-stats').textContent = `Your stats: ${steals} steal${steals === 1 ? '' : 's'} · team hold ${(holdMs / 1000).toFixed(0)}s${mvp}`;
   }
   tick();
 }
+
 function tick() {
-  const time = now(), seconds = Math.max(0, Math.ceil((endsAtMs - time) / 1000));
-  $('clock').textContent = endsAtMs ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2,'0')}` : '--:--';
-  const mine = ownTeam(), holding = !!mine && holder?.teamId === mine, windowOpen = !!steal && steal.defendUntilMs > time;
-  const attacking = windowOpen && steal.attackerName === name;
-  const wait = Math.max(cooldowns[name] || 0, holder ? graceUntilMs : 0) - time;
-  const cooling = !holding && cooldowns[name] > time;
-  $('action').textContent = attacking ? 'STEALING…' : holding ? 'DEFEND' : cooling ? `STEAL (${Math.ceil((cooldowns[name] - time) / 1000)}s)` : wait > 0 ? `STEAL (${Math.ceil(wait / 1000)}s)` : holder ? 'STEAL' : 'STEAL THE GIFT';
-  $('action').classList.toggle('defend', holding && windowOpen);
-  $('action').classList.toggle('stealing', attacking);
-  $('action').disabled = socket?.readyState !== WebSocket.OPEN || !identified || phase !== 'playing' || !mine || (holding ? !windowOpen : wait > 0 || windowOpen) || (endsAtMs > 0 && seconds === 0);
-  $('restriction').textContent = !mine ? 'Join a team to play.' : !holding && wait > 0 ? `Ready in ${Math.ceil(wait / 1000)}s` : !holding && windowOpen && !attacking ? 'A steal is already in progress…' : holding && !windowOpen ? 'Keep the gift safe. Defend when a steal begins!' : '';
-  if (windowOpen) $('feedback').textContent = `${steal.attackerName} is stealing!${holding ? ' DEFEND!' : ''}`;
-  else if (time > feedbackUntil) $('feedback').textContent = '';
+  const time = now();
+  const seconds = Math.max(0, Math.ceil((endsAtMs - time) / 1000));
+  $('clock').textContent = endsAtMs ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '--:--';
+  $('clock').classList.toggle('urgent', endsAtMs > 0 && seconds <= 30 && phase === 'playing');
+  $('clock').classList.toggle('ot', !!overtime && phase === 'playing');
+
+  // Countdown overlay
+  const cd = $('countdown-overlay');
+  if (phase === 'countdown' && startsAtMs > time) { cd.hidden = false; cd.textContent = Math.ceil((startsAtMs - time) / 1000); }
+  else if (phase === 'countdown') { cd.hidden = false; cd.textContent = 'GO!'; }
+  else cd.hidden = true;
+
+  $('paused-overlay').hidden = phase !== 'paused';
+
+  // Dash cooldown sweep (fraction 0..1 of 3s cooldown remaining)
+  const dashMs = Math.max(0, pstate.dashReadyAtMs - time);
+  $('dash-btn').style.setProperty('--cd', Math.min(1, dashMs / 3000));
+  $('dash-btn').classList.toggle('cooling', dashMs > 0);
+
+  // Status chips
+  const bar = $('statuses'); bar.replaceChildren();
+  for (const s of pstate.statuses) {
+    const left = Math.max(0, (s.untilMs - time) / 1000);
+    const chip = document.createElement('span'); chip.className = 'status ' + s.kind;
+    chip.textContent = (STATUS_LABEL[s.kind] || s.kind.toUpperCase()) + (s.untilMs ? ` ${left.toFixed(1)}s` : '');
+    bar.append(chip);
+  }
+  $('coal-overlay').hidden = !isReversed();
 }
+
+// ---------- Network ----------
 function receive(m) {
   switch (m.type) {
     case 'lobby_state':
-      players = m.players; teams = m.teams; phase = m.phase;
-      if (phase === 'lobby') { holder = null; steal = null; cooldowns = {}; graceUntilMs = 0; endsAtMs = 0; winner = null; }
+      players = m.players || players; teams = m.teams || teams;
+      if (m.phase) phase = m.phase;
+      maps = m.maps || maps; mapId = m.mapId;
+      if (m.you) { name = m.you.name; identified = true; }
+      if (phase === 'lobby') { holder = null; endsAtMs = 0; startsAtMs = 0; overtime = false; winner = null; events = []; pstate = { item: null, carrying: false, statuses: [], dashReadyAtMs: 0 }; stats = { holdMs: {}, steals: {} }; }
       buildFx();
       break;
-    case 'team_update': teams = m.teams; break;
-    case 'game_state':
-      phase = m.phase; teams = m.teams; holder = m.holder; steal = m.steal; cooldowns = m.cooldowns; graceUntilMs = m.graceUntilMs; endsAtMs = m.timerEndsAtMs; offset = m.serverNowMs - Date.now();
-      if (phase === 'over') winner = {id:holder?.teamId, team:team(holder?.teamId), draw:!holder};
-      buildFx();
+    case 'team_update': teams = m.teams || teams; break;
+    case 'phase':
+      phase = m.phase;
+      if (m.serverNowMs) offset = m.serverNowMs - Date.now();
+      if (m.startsAtMs) startsAtMs = m.startsAtMs;
+      if (phase === 'countdown') { buzz([60, 40, 60]); beep(440, .12, 'triangle'); }
+      if (phase === 'playing') beep(880, .15, 'triangle');
       break;
-    case 'steal_attempt': {
-      steal = m;
-      const mine = ownTeam();
-      if (m.targetTeamId === mine) { buzz([90, 50, 90]); sting('defend'); flash(); }
-      else if (m.attackerName === name) buzz(40);
+    case 'timer':
+      endsAtMs = m.endsAtMs; overtime = !!m.overtime;
+      if (m.serverNowMs) offset = m.serverNowMs - Date.now();
       break;
-    }
-    case 'steal_result': {
-      steal = null;
-      const mine = ownTeam();
-      if (m.success) { holder = m.newHolder; graceUntilMs = now() + 5000; }
-      if (m.success && m.attackerName === name) { buzz([120]); sting('steal'); }
-      else if (!m.success && m.attackerName === name) { buzz([50, 60, 50, 60, 220]); sting('fail'); }
-      else if (!m.success && m.targetTeamId === mine) buzz([60, 40, 60]);
-      else if (m.success && m.newHolder?.teamId === mine) buzz([80, 40, 120]);
-      showFeedback(m.success ? m.attackerName === name ? 'You stole it!' : `${m.attackerName} stole it!` : `${m.attackerName}'s steal was defended!`);
-      break;
-    }
     case 'holder_change': {
-      const next = m.teamId == null ? null : {teamId:m.teamId, name:m.name};
-      if (next && (holder?.teamId !== next.teamId || holder?.name !== next.name)) graceUntilMs = now() + 5000;
-      if (next?.name === name) { showFeedback('You stole it!'); buzz([120]); sting('steal'); }
-      holder = next; break;
+      const wasMe = holder && holder.name === name;
+      holder = m.teamId == null ? null : { teamId: m.teamId, name: m.name };
+      if (holder && holder.name === name) { buzz([120]); sting('steal'); toast('🎁 You have the gift!'); }
+      else if (wasMe && m.reason === 'steal') { buzz([150, 60, 150]); sting('hit'); flash(); toast('The gift was stolen from you!'); }
+      break;
     }
-    case 'cooldown': cooldowns[m.name] = m.untilMs; break;
-    case 'timer': endsAtMs = m.endsAtMs; offset = m.serverNowMs - Date.now(); break;
+    case 'player_state':
+      if (!m.to || m.to === name) {
+        pstate = {
+          item: m.item || null, carrying: !!m.carrying,
+          statuses: m.statuses || [], dashReadyAtMs: m.dashReadyAtMs || 0
+        };
+        if (m.serverNowMs) offset = m.serverNowMs - Date.now();
+      }
+      break;
+    case 'event': {
+      events.push(m.text || m.kind); if (events.length > 6) events.shift();
+      if (m.target === name) {
+        buzz([100, 50, 100]);
+        if (m.kind === 'steal' || m.kind === 'stun') { flash(); sting('hit'); }
+        toast(m.text || m.kind);
+      } else if (m.actor === name && (m.kind === 'steal' || m.kind === 'pickup' || m.kind === 'item_pickup')) {
+        buzz(60); sting('pickup');
+      }
+      break;
+    }
+    case 'stats_update':
+      stats = { holdMs: m.holdMs || {}, steals: m.steals || {} };
+      break;
+    case 'game_state':
+      phase = m.phase || phase; mapId = m.mapId || mapId;
+      holder = m.holder || null; endsAtMs = m.timerEndsAtMs || 0; overtime = !!m.overtime;
+      if (m.serverNowMs) offset = m.serverNowMs - Date.now();
+      if (Array.isArray(m.players)) {
+        players = m.players.map(p => ({ name: p.name, teamId: p.teamId, connected: true }));
+        const self = m.players.find(p => p.name === name);
+        if (self) { pstate.carrying = !!self.carrying; pstate.statuses = self.statuses || []; }
+      }
+      break;
     case 'game_over':
-      phase = 'over'; steal = null;
-      winner = {id:m.draw ? null : m.winnerTeamId, team:m.draw ? null : m.winnerTeam || team(m.winnerTeamId), draw:m.draw};
+      phase = 'over';
+      stats = { holdMs: m.holdMs || stats.holdMs, steals: m.steals || stats.steals };
+      winner = {
+        id: m.draw ? null : m.winnerTeamId,
+        team: m.draw ? null : (m.winnerTeam || team(m.winnerTeamId)),
+        draw: !!m.draw, mvp: m.mvp || null
+      };
       if (winner.draw) { buzz([200, 100, 200]); sting('fail'); }
-      else { confetti(); if (winner.id === ownTeam()) { buzz([100, 60, 100, 60, 300]); sting('win'); } else buzz([80, 60, 80]); }
+      else {
+        confetti();
+        if (winner.id === myTeamId()) { buzz([100, 60, 100, 60, 300]); sting('win'); }
+        else buzz([80, 60, 80]);
+      }
       break;
     case 'error':
-      if (m.code === 'bad_name') { identified = false; name = ''; try { sessionStorage.removeItem('christmas-heist-name'); } catch (_) {} }
-      toast(m.msg); break;
+      if (m.code === 'bad_name' || m.code === 'name_taken') { identified = false; helloSent = false; }
+      if (m.code === 'kicked' || m.code === 'no_such_room') { identified = false; helloSent = false; }
+      toast(m.msg || m.code);
+      break;
   }
   render();
 }
+
 function connect() {
-  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws?role=player`);
-  socket.onopen = () => { $('offline').hidden = true; if (name) identified = send('hello', {name}); render(); };
-  socket.onmessage = event => { let message; try { message = JSON.parse(event.data); } catch (_) { toast('Received an unreadable message.'); return; } receive(message); };
+  if (!roomCode || (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING))) return;
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws?role=player&room=${encodeURIComponent(roomCode)}`);
+  socket.onopen = () => {
+    $('offline').hidden = true;
+    if (name) helloSent = send('hello', { name });
+    if (helloSent) identified = true;
+    render();
+  };
+  socket.onmessage = event => {
+    let message; try { message = JSON.parse(event.data); } catch (_) { return; }
+    receive(message);
+  };
   socket.onerror = () => socket.close();
-  socket.onclose = () => { $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false; render(); setTimeout(connect, 1500); };
-  render();
+  socket.onclose = () => {
+    $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false;
+    helloSent = false;
+    setTimeout(connect, 1500);
+  };
 }
-$('hello-form').onsubmit = event => { event.preventDefault(); const value = $('player-name').value.trim(); if (!value) return; name = value; if (send('hello', {name})) { identified = true; try { sessionStorage.setItem('christmas-heist-name', name); } catch (_) {} render(); } };
-$('player-name').oninput = () => { $('join-button').disabled = socket?.readyState !== WebSocket.OPEN || !$('player-name').value.trim(); };
-$('create-form').onsubmit = event => { event.preventDefault(); const value = $('team-name').value.trim(); if (value) send('create_team', {name:value}); };
-$('action').onclick = () => send(ownTeam() === holder?.teamId ? 'defend' : 'steal');
-document.addEventListener('pointerdown', () => { if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} } if (audioCtx?.state === 'suspended') audioCtx.resume(); }, {passive:true});
-document.addEventListener('visibilitychange', () => { if (!document.hidden && socket?.readyState !== WebSocket.OPEN && socket?.readyState !== WebSocket.CONNECTING) connect(); });
-setInterval(tick, 100); connect();
+
+const nameOk = () => !!$('player-name').value.trim();
+const roomOk = () => /^[A-Z]{4}$/.test(roomCode);
+$('room-code').addEventListener('input', () => {
+  const el = $('room-code');
+  el.value = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  roomCode = el.value; render();
+});
+$('player-name').addEventListener('input', render);
+
+$('hello-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const value = $('player-name').value.trim();
+  if (!value || !roomOk()) { if (!roomOk()) toast('Enter the 4-letter room code'); return; }
+  name = value;
+  try {
+    const r = await fetch(`/rooms/${roomCode}`);
+    if (r.status === 404) { toast('Room not found'); return; }
+    if (!r.ok) { toast('Could not reach the server'); return; }
+  } catch (_) { toast('Could not reach the server'); return; }
+  try {
+    sessionStorage.setItem('christmas-heist-name', name);
+    sessionStorage.setItem('christmas-heist-room', roomCode);
+  } catch (_) {}
+  connect();
+  if (socket && socket.readyState === WebSocket.OPEN) { identified = send('hello', { name }); }
+  render();
+});
+$('create-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const value = $('team-name').value.trim();
+  if (value) send('create_team', { name: value });
+});
+$('leave-team').addEventListener('click', () => send('leave_team'));
+
+document.addEventListener('pointerdown', () => {
+  if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}, { passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && identified && (!socket || socket.readyState > WebSocket.OPEN)) connect();
+});
+
+// If the URL carries a valid ?room=CODE, skip the code input.
+if (urlRoom) {
+  fetch(`/rooms/${urlRoom}`).then(r => {
+    if (r.ok) {
+      $('room-field').hidden = true;
+      const f = $('room-fixed'); f.hidden = false;
+      f.textContent = `Room: ${urlRoom}`;
+      if (identified || name) { connect(); if (identified) render(); }
+    } else {
+      roomCode = ''; $('room-code').value = ''; toast('Room not found');
+    }
+    render();
+  }).catch(render);
+}
+setInterval(tick, 100);
+render();
 </script>
 </body></html>
