@@ -1,0 +1,14 @@
+{
+  "items": [
+    { "id": "candy_cane", "name": "Candy Cane Hook", "desc": "Hook the nearest enemy within 5u and yank them to you.", "sprite": "item_candy_cane.png", "rarity": "common", "aimed": true, "carrierOnly": false },
+    { "id": "snowball", "name": "Snowball", "desc": "Throw it. Hit stuns 1.5s; a stunned carrier drops the gift.", "sprite": "item_snowball.png", "rarity": "common", "aimed": true, "carrierOnly": false },
+    { "id": "eggnog", "name": "Eggnog", "desc": "+50% speed for 4s.", "sprite": "item_eggnog.png", "rarity": "common", "aimed": false, "carrierOnly": false },
+    { "id": "ice_patch", "name": "Ice Patch", "desc": "Drop ice under you for 8s. Enemies slide, your team doesn't.", "sprite": "item_ice_patch.png", "rarity": "common", "aimed": false, "carrierOnly": false },
+    { "id": "tinsel_shield", "name": "Tinsel Shield", "desc": "6s shield. Blocks the next steal, hook or snowball and knocks the attacker back.", "sprite": "item_tinsel_shield.png", "rarity": "uncommon", "aimed": false, "carrierOnly": false },
+    { "id": "mistletoe_trap", "name": "Mistletoe Trap", "desc": "Hidden trap under you for 20s. First enemy on it is frozen 2s.", "sprite": "item_mistletoe_trap.png", "rarity": "uncommon", "aimed": false, "carrierOnly": false },
+    { "id": "coal", "name": "Lump of Coal", "desc": "Throw it. Hit reverses the target's controls for 3s.", "sprite": "item_coal.png", "rarity": "uncommon", "aimed": true, "carrierOnly": false },
+    { "id": "reindeer_bell", "name": "Reindeer Bell", "desc": "Your whole team gets +30% speed for 5s.", "sprite": "item_reindeer_bell.png", "rarity": "rare", "aimed": false, "carrierOnly": false },
+    { "id": "santa_sack", "name": "Santa's Sack", "desc": "Carrier only. Hide the gift for 3s: unstealable, but you crawl.", "sprite": "item_santa_sack.png", "rarity": "rare", "aimed": false, "carrierOnly": true }
+  ],
+  "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 }
+}
