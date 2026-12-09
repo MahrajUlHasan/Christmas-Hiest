@@ -46,21 +46,23 @@
   <header id="topbar">
     <div id="clock" class="timer" aria-label="Time remaining">--:--</div>
     <div id="holder-banner">GIFT IS LOOSE</div>
+    <p id="you-line"></p>
+    <button id="mute-btn" type="button" aria-label="Mute sound" aria-pressed="false">🔊</button>
   </header>
-  <p id="you-line"></p>
+  <div id="rotate-overlay" role="status"><strong>↻</strong><h2>Rotate your phone</h2><p>This heist plays in landscape.</p></div>
   <div id="controls-area">
     <div id="stick-zone" aria-label="Move joystick">
       <div id="stick-base"><div id="stick-knob"></div></div>
     </div>
     <div id="buttons">
-      <button id="dash-btn" class="ctl"><span class="ctl-cd"></span><span class="ctl-label">DASH</span></button>
+      <button id="dash-btn" class="ctl" aria-label="Dash" title="Dash"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M28 3 10 27h13l-3 18 19-27H26z" fill="currentColor"/></svg><span class="ctl-cd"></span></button>
       <button id="item-btn" class="ctl" disabled>
         <img id="item-sprite" alt="" hidden>
         <span id="item-name" class="ctl-label">ITEM</span>
         <small id="item-desc"></small>
         <small id="item-hint"></small>
       </button>
-      <button id="pass-btn" class="ctl" hidden>PASS</button>
+      <button id="pass-btn" class="ctl" aria-label="Pass gift" title="Pass gift in joystick direction" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 24h32M25 10l14 14-14 14" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="square"/></svg><span class="ctl-cd"></span></button>
     </div>
   </div>
   <div id="statuses" aria-label="Status effects"></div>
@@ -135,20 +137,73 @@ const isReversed = () => pstate.statuses.some(s => s.kind === 'reversed' && s.un
 function toast(msg) { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastTimeout); toastTimeout = setTimeout(() => $('toast').hidden = true, 4500); }
 function send(type, fields = {}) { if (socket?.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify({ type, ...fields })); return true; }
 function buzz(pattern) { if ('vibrate' in navigator) try { navigator.vibrate(pattern); } catch (_) {} }
-function beep(freq, dur = .12, type = 'square', delay = 0, vol = .12) {
-  if (!audioCtx) return;
+let masterGain, muted = false, lastCountdown = '', lastItemFx = { key: '', time: 0 };
+try { muted = sessionStorage.getItem('christmas-heist-muted') === 'true'; } catch (_) {}
+function unlockAudio() {
+  try {
+    if (!audioCtx) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      audioCtx = new Audio(); masterGain = audioCtx.createGain();
+      masterGain.gain.value = muted ? 0 : .7; masterGain.connect(audioCtx.destination);
+      // Safari needs a source started synchronously in the unlocking gesture.
+      const source = audioCtx.createBufferSource();
+      source.buffer = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+      source.connect(masterGain); source.start(0); source.onended = () => source.disconnect();
+    }
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(e => console.warn('Audio resume needs another gesture', e));
+  } catch (e) { console.warn('Audio unavailable', e); }
+}
+function beep(freq, dur = .16, type = 'square', delay = 0, vol = .24) {
+  if (!audioCtx || muted || audioCtx.state !== 'running') return;
   const t = audioCtx.currentTime + delay, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
   osc.type = type; osc.frequency.value = freq;
-  gain.gain.setValueAtTime(vol, t); gain.gain.exponentialRampToValueAtTime(.001, t + dur);
-  osc.connect(gain).connect(audioCtx.destination); osc.start(t); osc.stop(t + dur + .02);
+  gain.gain.setValueAtTime(.001, t); gain.gain.linearRampToValueAtTime(vol, t + .008);
+  gain.gain.exponentialRampToValueAtTime(.001, t + dur);
+  osc.connect(gain).connect(masterGain); osc.start(t); osc.stop(t + dur + .02);
+  osc.onended = () => { osc.disconnect(); gain.disconnect(); };
 }
+function renderMute() {
+  $('mute-btn').textContent = muted ? '🔇' : '🔊';
+  $('mute-btn').setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+  $('mute-btn').setAttribute('aria-pressed', String(muted));
+}
+$('mute-btn').addEventListener('click', () => {
+  unlockAudio(); muted = !muted;
+  if (masterGain) masterGain.gain.value = muted ? 0 : .7;
+  try { sessionStorage.setItem('christmas-heist-muted', String(muted)); } catch (_) {}
+  renderMute(); if (!muted) beep(880);
+});
+renderMute();
 function sting(kind) {
   if (!audioCtx) return;
   if (kind === 'steal') { beep(523, .1); beep(659, .1, 'square', .1); beep(784, .18, 'square', .2); }
   else if (kind === 'pickup') { beep(660, .08, 'triangle'); beep(880, .1, 'triangle', .09); }
-  else if (kind === 'hit') { beep(330, .12, 'sawtooth'); beep(220, .18, 'sawtooth', .12); }
+  else if (kind === 'hit') { [880, 440, 880, 440].forEach((f, i) => beep(f, .18, 'square', i * .16)); }
+  else if (kind === 'use') { beep(1047, .16, 'triangle'); beep(784, .22, 'square', .12); }
   else if (kind === 'fail') { beep(330, .12, 'triangle'); beep(220, .2, 'triangle', .12); }
   else if (kind === 'win') { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, .16, 'triangle', i * .13, .1)); }
+}
+const ITEM_COLORS = { candy_cane:'#ff657a', snowball:'#b7efff', eggnog:'#ffe29a', ice_patch:'#67dfff', tinsel_shield:'#51e3b2', mistletoe_trap:'#77e38b', coal:'#b69de5', reindeer_bell:'#e9c46a', santa_sack:'#ff667a' };
+function itemFx(id, kind) {
+  const key = kind + ':' + id, time = performance.now();
+  if (lastItemFx.key === key && time - lastItemFx.time < 450) return;
+  lastItemFx = { key, time };
+  sting(kind === 'use' ? 'use' : 'pickup');
+  const rect = $('item-btn').getBoundingClientRect();
+  for (let i = 0; i < 9; i++) {
+    const node = document.createElement('span'); node.className = i ? 'item-particle' : 'item-ring';
+    node.textContent = i ? ['✨','❄','⭐'][i % 3] : '';
+    node.style.left = rect.left + rect.width / 2 + 'px'; node.style.top = rect.top + rect.height / 2 + 'px';
+    node.style.setProperty('--fx-color', ITEM_COLORS[id] || '#e9c46a');
+    node.style.setProperty('--dx', Math.cos(i * Math.PI / 4) * 90 + 'px');
+    node.style.setProperty('--dy', Math.sin(i * Math.PI / 4) * 90 + 'px');
+    document.body.append(node); setTimeout(() => node.remove(), 850);
+  }
+}
+function giftFx() {
+  const node = document.createElement('div'); node.className = 'gift-flash'; node.textContent = '🎁';
+  node.setAttribute('aria-hidden', 'true'); document.body.append(node); setTimeout(() => node.remove(), 950);
 }
 function flash() { const f = $('flash'); f.hidden = false; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 function buildFx() {
@@ -160,7 +215,7 @@ function buildFx() {
   }
 }
 function confetti() {
-  const pieces = '❄🎄🎁⭐✨'.split(''), frag = document.createDocumentFragment();
+  const pieces = ['❄','🎄','🎁','⭐','✨'], frag = document.createDocumentFragment();
   for (let i = 0; i < 40; i++) {
     const s = document.createElement('span'); s.className = 'confetti'; s.textContent = pieces[i % pieces.length];
     s.style.left = Math.random() * 100 + 'vw'; s.style.animationDuration = 2.5 + Math.random() * 2.5 + 's'; s.style.animationDelay = Math.random() * 1.5 + 's'; s.style.fontSize = 16 + Math.random() * 22 + 'px';
@@ -175,51 +230,53 @@ function teamLabel(node, t, fallback = 'NEUTRAL') {
 }
 
 // ---------- Joystick ----------
-// AXIS CONVENTION: move.x is right-positive, move.y is DOWN-positive
-// (matching screen/CSS pixel direction). Unity adapts to its own axes.
-// Vector is normalized to length <= 1 inside a ~60px radius stick.
+// Wire axes: right-positive X, UP-positive Y. Visual knob stays CSS down-positive.
+// Coal reverses both wire components, never the visual thumb position.
 const STICK_RADIUS = 60;
 const zone = $('stick-zone'), base = $('stick-base'), knob = $('stick-knob');
 let origin = null;
 function setKnob(dx, dy) { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
 function updateStick(e) {
-  const rect = base.getBoundingClientRect();
   let dx = e.clientX - origin.x, dy = e.clientY - origin.y;
   const len = Math.hypot(dx, dy);
   if (len > STICK_RADIUS) { dx = dx / len * STICK_RADIUS; dy = dy / len * STICK_RADIUS; }
   setKnob(dx, dy);
-  stickMove = { x: Math.max(-1, Math.min(1, dx / STICK_RADIUS)), y: Math.max(-1, Math.min(1, dy / STICK_RADIUS)) };
+  stickMove = { x: Math.max(-1, Math.min(1, dx / STICK_RADIUS)), y: Math.max(-1, Math.min(1, -dy / STICK_RADIUS)) };
 }
 function pushInput() {
-  if (phase !== 'playing' && phase !== 'countdown' && phase !== 'paused') return;
+  if (phase !== 'playing') return;
   let x = stickMove.x, y = stickMove.y;
   if (isReversed()) { x = -x; y = -y; } // phone-side inversion for "naughty" coal status
-  send('input', { move: { x: +x.toFixed(3), y: +y.toFixed(3) }, seq: ++seq });
+  send('input', { move: { x: Math.trunc(x * 1000) / 1000, y: Math.trunc(y * 1000) / 1000 }, seq: ++seq });
 }
 zone.addEventListener('pointerdown', e => {
-  if (stickId !== null) return;
-  stickId = e.pointerId; origin = { x: e.clientX, y: e.clientY };
-  zone.setPointerCapture(e.pointerId);
-  base.style.left = (e.clientX - zone.getBoundingClientRect().left) + 'px';
-  base.style.top = (e.clientY - zone.getBoundingClientRect().top) + 'px';
+  if (stickId !== null || phase !== 'playing' || matchMedia('(orientation: portrait)').matches) return;
+  stickId = e.pointerId;
+  const rect = base.getBoundingClientRect();
+  origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  zone.setPointerCapture(e.pointerId); beep(420, .09, 'triangle');
   base.hidden = false; updateStick(e);
-  if (!stickTimer) stickTimer = setInterval(pushInput, 66); // ~15 Hz
+  if (!stickTimer) stickTimer = setInterval(pushInput, 1000 / 15); // ~15 Hz
   pushInput();
 });
 zone.addEventListener('pointermove', e => { if (e.pointerId === stickId) updateStick(e); });
 function endStick(e) {
   if (e.pointerId !== stickId) return;
   stickId = null; origin = null; stickMove = { x: 0, y: 0 };
-  base.hidden = true; setKnob(0, 0);
+  base.hidden = false; setKnob(0, 0);
   if (stickTimer) { clearInterval(stickTimer); stickTimer = null; }
   send('input', { move: { x: 0, y: 0 }, seq: ++seq });
 }
 zone.addEventListener('pointerup', endStick);
 zone.addEventListener('pointercancel', endStick);
+zone.addEventListener('lostpointercapture', endStick);
+function releaseStick() { if (stickId !== null) endStick({ pointerId: stickId }); }
+window.addEventListener('blur', releaseStick);
+window.addEventListener('resize', releaseStick);
 
-$('dash-btn').addEventListener('click', () => { if (send('dash')) buzz(30); });
-$('item-btn').addEventListener('click', () => { if (send('use_item')) { buzz(30); sting('pickup'); } });
-$('pass-btn').addEventListener('click', () => { if (send('pass')) buzz([40, 40, 40]); });
+$('dash-btn').addEventListener('click', () => { if (phase === 'playing' && send('dash')) { buzz(30); beep(620, .09); } });
+$('item-btn').addEventListener('click', () => { if (phase === 'playing' && send('use_item')) { buzz(30); beep(740, .09); } });
+$('pass-btn').addEventListener('click', () => { if (phase === 'playing' && send('pass')) { buzz([40, 40, 40]); beep(520, .09); } });
 
 // ---------- Rendering ----------
 function render() {
@@ -231,6 +288,8 @@ function render() {
     else screen = mine ? 'lobby' : 'teams';
   }
   document.querySelectorAll('.screen').forEach(el => el.classList.toggle('active', el.id === screen));
+  document.body.classList.toggle('in-game', screen === 'game');
+  if (screen !== 'game' || phase !== 'playing') releaseStick();
   $('snow').hidden = !(fxBuilt && (screen === 'lobby' || screen === 'over'));
   $('join-button').disabled = !nameOk() || !roomOk();
 
@@ -302,6 +361,8 @@ function render() {
   const sprite = $('item-sprite');
   if (item && item.sprite) { sprite.src = 'sprites/' + item.sprite; sprite.hidden = false; sprite.onerror = () => { sprite.hidden = true; }; }
   else sprite.hidden = true;
+  $('item-btn').setAttribute('aria-label', item ? `Use ${item.name}. ${item.desc}${item.aimed ? ' Aim with joystick.' : ''}` : 'Empty item slot');
+  $('item-btn').title = $('item-btn').getAttribute('aria-label');
   $('item-btn').disabled = !pstate.item || phase !== 'playing';
   $('item-btn').classList.toggle('carrier-only-blocked', !!(item && item.carrierOnly && !pstate.carrying));
   if (item && item.carrierOnly && !pstate.carrying) { $('item-btn').disabled = true; $('item-hint').textContent = 'carrier only'; }
@@ -342,16 +403,24 @@ function tick() {
   else if (phase === 'countdown') { cd.hidden = false; cd.textContent = 'GO!'; }
   else cd.hidden = true;
 
+  const count = phase === 'countdown' ? cd.textContent : '';
+  if (count && count !== lastCountdown) { if (count === 'GO!') sting('steal'); else if (+count <= 3) beep(440, .18, 'square'); }
+  lastCountdown = count;
   $('paused-overlay').hidden = phase !== 'paused';
 
   // Dash cooldown sweep (fraction 0..1 of 3s cooldown remaining)
   const dashMs = Math.max(0, pstate.dashReadyAtMs - time);
   $('dash-btn').style.setProperty('--cd', Math.min(1, dashMs / 3000));
   $('dash-btn').classList.toggle('cooling', dashMs > 0);
+  $('dash-btn').disabled = phase !== 'playing' || dashMs > 0;
+  const passMs = Math.max(0, ...pstate.statuses.filter(s => s.kind === 'cooldown_pass').map(s => s.untilMs - time));
+  $('pass-btn').style.setProperty('--cd', Math.min(1, passMs / 1000));
+  $('pass-btn').disabled = phase !== 'playing' || !pstate.carrying || passMs > 0;
 
   // Status chips
   const bar = $('statuses'); bar.replaceChildren();
   for (const s of pstate.statuses) {
+    if (s.untilMs && s.untilMs <= time) continue;
     const left = Math.max(0, (s.untilMs - time) / 1000);
     const chip = document.createElement('span'); chip.className = 'status ' + s.kind;
     chip.textContent = (STATUS_LABEL[s.kind] || s.kind.toUpperCase()) + (s.untilMs ? ` ${left.toFixed(1)}s` : '');
@@ -377,7 +446,7 @@ function receive(m) {
       if (m.serverNowMs) offset = m.serverNowMs - Date.now();
       if (m.startsAtMs) startsAtMs = m.startsAtMs;
       if (phase === 'countdown') { buzz([60, 40, 60]); beep(440, .12, 'triangle'); }
-      if (phase === 'playing') beep(880, .15, 'triangle');
+      if (phase === 'playing') { beep(1047, .3, 'square'); lastCountdown = ''; }
       break;
     case 'timer':
       endsAtMs = m.endsAtMs; overtime = !!m.overtime;
@@ -386,12 +455,16 @@ function receive(m) {
     case 'holder_change': {
       const wasMe = holder && holder.name === name;
       holder = m.teamId == null ? null : { teamId: m.teamId, name: m.name };
-      if (holder && holder.name === name) { buzz([120]); sting('steal'); toast('🎁 You have the gift!'); }
-      else if (wasMe && m.reason === 'steal') { buzz([150, 60, 150]); sting('hit'); flash(); toast('The gift was stolen from you!'); }
+      if (holder && holder.name === name && !wasMe) { pstate.carrying = true; buzz([120]); sting('steal'); giftFx(); toast('🎁 You have the gift!'); }
+      else if (!holder || holder.name !== name) pstate.carrying = false;
+      if (wasMe && m.reason === 'steal' && (!holder || holder.name !== name)) { buzz([150, 60, 150]); sting('hit'); flash(); toast('The gift was stolen from you!'); }
       break;
     }
     case 'player_state':
       if (!m.to || m.to === name) {
+        const oldItem = pstate.item;
+        if (m.item && m.item !== oldItem) itemFx(m.item, 'pickup');
+        else if (oldItem && !m.item) itemFx(oldItem, 'use');
         pstate = {
           item: m.item || null, carrying: !!m.carrying,
           statuses: m.statuses || [], dashReadyAtMs: m.dashReadyAtMs || 0
@@ -405,8 +478,12 @@ function receive(m) {
         buzz([100, 50, 100]);
         if (m.kind === 'steal' || m.kind === 'stun') { flash(); sting('hit'); }
         toast(m.text || m.kind);
-      } else if (m.actor === name && (m.kind === 'steal' || m.kind === 'pickup' || m.kind === 'item_pickup')) {
-        buzz(60); sting('pickup');
+      }
+      if (m.actor === name) {
+        if (m.kind === 'item_pickup' || m.kind === 'item_use' || m.kind === 'use_item') itemFx(m.itemId || pstate.item, m.kind === 'item_pickup' ? 'pickup' : 'use');
+        else if (m.kind === 'steal') sting('steal');
+        else if (m.kind === 'pickup') sting('pickup');
+        buzz(60); toast(m.text || m.kind);
       }
       break;
     }
@@ -435,7 +512,7 @@ function receive(m) {
       else {
         confetti();
         if (winner.id === myTeamId()) { buzz([100, 60, 100, 60, 300]); sting('win'); }
-        else buzz([80, 60, 80]);
+        else { buzz([80, 60, 80]); sting('fail'); }
       }
       break;
     case 'error':
@@ -502,11 +579,11 @@ $('create-form').addEventListener('submit', event => {
 });
 $('leave-team').addEventListener('click', () => send('leave_team'));
 
-document.addEventListener('pointerdown', () => {
-  if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-}, { passive: true });
+document.addEventListener('pointerdown', unlockAudio, { passive: true, capture: true });
+document.addEventListener('touchstart', unlockAudio, { passive: true, capture: true });
 document.addEventListener('visibilitychange', () => {
+  releaseStick();
+  if (audioCtx && audioCtx.state !== 'running') unlockAudio();
   if (!document.hidden && identified && (!socket || socket.readyState > WebSocket.OPEN)) connect();
 });
 

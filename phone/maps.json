@@ -1,7 +1,22 @@
 {
   "maps": [
-    { "id": "workshop", "name": "Santa's Workshop", "desc": "Conveyor belts push you around the middle. A mezzanine overlooks the gift.", "thumb": "map_workshop.png" },
-    { "id": "frozen_pond", "name": "Frozen Pond", "desc": "Icy open center, snow forts in the corners. Everyone slides.", "thumb": "map_frozen_pond.png" },
-    { "id": "rooftops", "name": "Rooftops", "desc": "Narrow planks between roofs. Fall off and it's a long walk back.", "thumb": "map_rooftops.png" }
+    {
+      "id": "workshop",
+      "name": "Santa's Workshop",
+      "desc": "Conveyor belts push you around the middle. A mezzanine overlooks the gift.",
+      "thumb": "map_workshop.png"
+    },
+    {
+      "id": "woods",
+      "name": "The Woods",
+      "desc": "A frozen pond, two snow forts, and a lot of trees to lose your pursuers in.",
+      "thumb": "map_woods.png"
+    },
+    {
+      "id": "market",
+      "name": "Christmas Market",
+      "desc": "Stalls make tight aisles, a stage overlooks the square, and the rink is a trap.",
+      "thumb": "map_market.png"
+    }
   ]
 }

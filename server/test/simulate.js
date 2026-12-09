@@ -89,7 +89,7 @@ async function main() {
           // A short second match exercises Unity-driven completion without a server timer.
           if (msg.durationSec === 0.1) client.send(finishFrame);
         } else if (msg.type === 'reset') client.send({ type: 'phase', phase: 'lobby', serverNowMs: Date.now() });
-        else if (msg.type === 'player_joined') client.send({ type: 'game_state', to: msg.name, phase: 'playing', mapId: 'frozen_pond', holder: null, timerEndsAtMs: Date.now() + 1000, overtime: false, players: [], items: [], serverNowMs: Date.now() });
+        else if (msg.type === 'player_joined') client.send({ type: 'game_state', to: msg.name, phase: 'playing', mapId: maps[1].id, holder: null, timerEndsAtMs: Date.now() + 1000, overtime: false, players: [], items: [], serverNowMs: Date.now() });
       });
     }
     fakeUnity(game);
@@ -102,8 +102,8 @@ async function main() {
       assert.deepEqual(state.maps, maps); assert.equal(state.mapId, maps[0].id); assert.equal(state.screenConnected, true);
       host.send({ type: 'host_select_map', mapId: 'missing' });
       await host.wait('error', m => m.code === 'bad_map');
-      host.send({ type: 'host_select_map', mapId: 'frozen_pond' });
-      await Promise.all(phones.map(p => p.wait('lobby_state', m => m.mapId === 'frozen_pond')));
+      host.send({ type: 'host_select_map', mapId: maps[1].id });
+      await Promise.all(phones.map(p => p.wait('lobby_state', m => m.mapId === maps[1].id)));
       host.send({ type: 'host_start' });
       await host.wait('error', m => m.code === 'not_enough_teams');
     });
@@ -140,7 +140,7 @@ async function main() {
       assert.equal(game.messages.slice(mark).length, 0);
       host.send({ type: 'host_start' });
       const start = await game.wait('match_start');
-      assert.equal(start.durationSec, 240); assert.equal(start.mapId, 'frozen_pond');
+      assert.equal(start.durationSec, 240); assert.equal(start.mapId, maps[1].id);
       assert.equal(start.players.length, 6); assert.equal(start.teams.length, 2); assert.ok(Number.isFinite(start.serverNowMs));
       await host.wait('phase', m => m.phase === 'playing'); await phones[0].wait('timer');
       phones[0].send({ type: 'leave_team' }); await phones[0].wait('error', m => m.code === 'lobby_closed');

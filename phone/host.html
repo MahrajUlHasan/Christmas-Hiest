@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Christmas Heist · Host</title><link rel="stylesheet" href="host.css"></head>
 <body>
-<div id="offline" role="status">Connecting…</div>
+<div id="offline" role="status" hidden>Connecting…</div>
 
 <main id="stage">
   <section id="create" class="screen active" aria-label="Create room">
@@ -17,16 +17,20 @@
   </section>
 
   <section id="lobby" class="screen" aria-label="Lobby">
-    <div id="big-code"></div>
-    <img id="qr" alt="QR code to join the game" onerror="this.hidden=true">
-    <a id="join-url" href="#"></a>
-    <p id="screen-status" class="screen-badge off">⬤ screen offline</p>
-    <div id="map-picker"></div>
-    <div id="roster"></div>
-    <div id="lobby-controls">
-      <label>Duration (s) <input id="duration" type="number" min="10" value="240"></label>
-      <button id="start" disabled>START</button>
-      <p id="start-reason" class="muted"></p>
+    <div id="lobby-left">
+      <div id="big-code"></div>
+      <img id="qr" alt="QR code to join the game" onerror="this.hidden=true">
+      <a id="join-url" href="#"></a>
+      <p id="screen-status" class="screen-badge off">⬤ screen offline</p>
+    </div>
+    <div id="lobby-right">
+      <div id="map-picker"></div>
+      <div id="roster"></div>
+      <div id="lobby-controls">
+        <label>Duration (s) <input id="duration" type="number" min="10" value="240"></label>
+        <button id="start" disabled>START</button>
+        <p id="start-reason" class="muted"></p>
+      </div>
     </div>
   </section>
 
@@ -61,8 +65,8 @@
 const $ = id => document.getElementById(id);
 const MAP_GRADIENTS = {
   workshop: 'linear-gradient(140deg,#5b2a12,#a4531f 55%,#3a1d0c)',
-  frozen_pond: 'linear-gradient(140deg,#0b2a4a,#1e6aa8 55%,#082038)',
-  rooftops: 'linear-gradient(140deg,#1b1030,#4b2a6e 55%,#0d0720)'
+  woods: 'linear-gradient(140deg,#0b2a4a,#1e6aa8 55%,#082038)',
+  market: 'linear-gradient(140deg,#1b1030,#4b2a6e 55%,#0d0720)'
 };
 let roomCode = '', socket, phase = 'lobby', teams = [], players = [], maps = [], mapId = null;
 let holder = null, endsAtMs = 0, startsAtMs = 0, offset = 0, overtime = false;
@@ -103,7 +107,11 @@ function connect() {
   socket.onopen = () => { $('offline').hidden = true; phase = 'lobby'; render(); };
   socket.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } receive(m); };
   socket.onerror = () => socket.close();
-  socket.onclose = () => { $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false; setTimeout(connect, 1500); };
+  socket.onclose = () => {
+    if (!roomCode) { $('offline').hidden = true; return; }
+    $('offline').textContent = 'Disconnected — reconnecting…'; $('offline').hidden = false;
+    setTimeout(connect, 1500);
+  };
 }
 
 // Join URL shown under the QR: on a hosted deployment the page's own origin is
@@ -257,7 +265,7 @@ $('start').onclick = () => {
 $('reset').onclick = () => { if (confirm('Reset to lobby? Teams and players are kept.')) send('host_reset'); };
 $('controls-toggle').onclick = () => $('controls').classList.toggle('hidden');
 
-$('change-room').onclick = () => { roomCode = ''; try { sessionStorage.removeItem('christmas-heist-host-room'); } catch (_) {} if (socket) socket.close(); showScreen('create'); };
+$('change-room').onclick = () => { roomCode = ''; try { sessionStorage.removeItem('christmas-heist-host-room'); } catch (_) {} if (socket) socket.close(); $('offline').hidden = true; $('reset').disabled = true; $('status').textContent = ''; showScreen('create'); };
 // /host?room=XMAS joins straight away (the game screen prints this link)
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom && /^[A-Za-z]{4}$/.test(urlRoom)) joinRoom(urlRoom);

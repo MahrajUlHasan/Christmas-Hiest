@@ -31,8 +31,11 @@ function lanIp() {
   });
 }
 function fallbackIp() {
-  const ip = Object.values(os.networkInterfaces()).flat().find(i => i && !i.internal && i.family === 'IPv4');
-  return ip ? ip.address : '127.0.0.1';
+  const ips = Object.values(os.networkInterfaces()).flat()
+    .filter(i => i && !i.internal && i.family === 'IPv4').map(i => i.address);
+  // Prefer a private LAN address over VPN/virtual adapters (VMware, WSL, Tailscale).
+  const priv = ips.find(a => a.startsWith('192.168.') || a.startsWith('10.') || /^172\.(1[6-9]|2\d|3[01])\./.test(a));
+  return priv || ips[0] || '127.0.0.1';
 }
 
 function createRoom(code) {
@@ -128,6 +131,10 @@ function createRoom(code) {
         return;
       }
       if (ws.role === 'host') {
+        // Host messages fan out to the whole room; cap them so a spamming host page can't flood everyone.
+        ws.hostTimes = (ws.hostTimes || []).filter(t => now - t < 1000);
+        if (ws.hostTimes.length >= 20) return;
+        ws.hostTimes.push(now);
         if (msg.type === 'host_reset') {
           phase = 'lobby'; resumePhase = null; starting = false; clearAbsences();
           for (const p of players.values()) { p.leftSent = false; p.inputTimes = []; }
@@ -242,7 +249,7 @@ function createServer() {
         const joinUrl = `http://${ip}:${server.address().port}`;
         if (url.pathname === '/qr.png') {
           const roomParam = url.searchParams.get('room');
-          const target = roomParam ? `${joinUrl}/?room=${encodeURIComponent(roomParam)}` : joinUrl;
+          const target = roomParam && /^[A-Za-z]{4}$/.test(roomParam) ? `${joinUrl}/?room=${roomParam.toUpperCase()}` : joinUrl;
           const png = await QRCode.toBuffer(target, { type: 'png', width: 640, margin: 2 });
           res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
           res.end(req.method === 'HEAD' ? undefined : png);
