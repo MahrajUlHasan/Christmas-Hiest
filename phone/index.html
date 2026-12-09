@@ -24,6 +24,7 @@
 
 <section id="teams" class="screen" aria-label="Teams">
   <h2>Choose your crew</h2>
+  <p class="hint">Pick a team — you're on the same side as your teammates.</p>
   <div id="team-list"></div>
   <button id="leave-team" class="secondary" hidden>Leave my team</button>
   <form id="create-form">
@@ -36,6 +37,7 @@
 <section id="lobby" class="screen" aria-label="Lobby">
   <h2>Waiting for host…</h2>
   <p class="muted">The host starts the heist when everyone is in.</p>
+  <p class="hint">When the host starts, run around and hold the 🎁 gift when time runs out!</p>
   <div class="card"><p>Your team</p><div id="my-team" class="holder"></div><ul id="teammates"></ul></div>
   <div id="map-card" class="card map-card"></div>
   <h3>Live roster</h3>
@@ -47,22 +49,24 @@
     <div id="clock" class="timer" aria-label="Time remaining">--:--</div>
     <div id="holder-banner">GIFT IS LOOSE</div>
     <p id="you-line"></p>
+    <button id="help-btn" type="button" aria-label="Show tips">?</button>
     <button id="mute-btn" type="button" aria-label="Mute sound" aria-pressed="false">🔊</button>
   </header>
+  <div id="help-strip"><span id="help-text"></span><button id="help-close" type="button" aria-label="Hide tips">✕</button></div>
   <div id="rotate-overlay" role="status"><strong>↻</strong><h2>Rotate your phone</h2><p>This heist plays in landscape.</p></div>
   <div id="controls-area">
     <div id="stick-zone" aria-label="Move joystick">
       <div id="stick-base"><div id="stick-knob"></div></div>
     </div>
     <div id="buttons">
-      <button id="dash-btn" class="ctl" aria-label="Dash" title="Dash"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M28 3 10 27h13l-3 18 19-27H26z" fill="currentColor"/></svg><span class="ctl-cd"></span></button>
+      <div id="pass-hint" hidden>PASS throws to your aim direction</div>
+      <div id="item-caption" hidden><span id="item-desc"></span> <span id="item-hint"></span></div>
+      <button id="dash-btn" class="ctl" aria-label="Dash" title="Dash"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M28 3 10 27h13l-3 18 19-27H26z" fill="currentColor"/></svg><span class="ctl-label">DASH</span><span class="ctl-cd"></span></button>
       <button id="item-btn" class="ctl" disabled>
         <img id="item-sprite" alt="" hidden>
         <span id="item-name" class="ctl-label">ITEM</span>
-        <small id="item-desc"></small>
-        <small id="item-hint"></small>
       </button>
-      <button id="pass-btn" class="ctl" aria-label="Pass gift" title="Pass gift in joystick direction" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 24h32M25 10l14 14-14 14" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="square"/></svg><span class="ctl-cd"></span></button>
+      <button id="pass-btn" class="ctl" aria-label="Pass gift" title="PASS — throw the gift" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 24h32M25 10l14 14-14 14" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="square"/></svg><span class="ctl-label">PASS</span><span class="ctl-sub">throw the gift</span><span class="ctl-cd"></span></button>
     </div>
   </div>
   <div id="statuses" aria-label="Status effects"></div>
@@ -278,6 +282,23 @@ $('dash-btn').addEventListener('click', () => { if (phase === 'playing' && send(
 $('item-btn').addEventListener('click', () => { if (phase === 'playing' && send('use_item')) { buzz(30); beep(740, .09); } });
 $('pass-btn').addEventListener('click', () => { if (phase === 'playing' && send('pass')) { buzz([40, 40, 40]); beep(520, .09); } });
 
+// ---------- Onboarding hint strip ----------
+const HINTS = [
+  '🕹 Move with the joystick · DASH to ram the gift carrier',
+  '🎁 Hold the gift when the clock hits zero to win',
+  'Items: tap to use — aimed items follow the joystick',
+  'PASS throws the gift toward your aim direction'
+];
+let hintIdx = 0, helpHidden = false;
+function renderHint() {
+  $('help-strip').hidden = helpHidden;
+  $('help-text').textContent = HINTS[hintIdx % HINTS.length];
+}
+$('help-btn').addEventListener('click', () => { helpHidden = false; hintIdx++; renderHint(); });
+$('help-close').addEventListener('click', () => { helpHidden = true; renderHint(); });
+setInterval(() => { if (!helpHidden) { hintIdx++; renderHint(); } }, 4000);
+renderHint();
+
 // ---------- Rendering ----------
 function render() {
   const mine = myTeamId();
@@ -356,8 +377,9 @@ function render() {
   // Item button
   const item = pstate.item && ITEMS[pstate.item];
   $('item-name').textContent = item ? item.name : (pstate.item ? pstate.item : 'ITEM');
-  $('item-desc').textContent = item ? item.desc : '';
-  $('item-hint').textContent = !pstate.item ? 'No item — grab one on the map' : (item && item.aimed ? 'aim with joystick' : '');
+  $('item-caption').hidden = phase !== 'playing' && phase !== 'countdown';
+  $('item-desc').textContent = item ? item.desc : 'No item — grab one on the map';
+  $('item-hint').textContent = pstate.item ? (item && item.aimed ? 'aimed with joystick' : '') : '';
   const sprite = $('item-sprite');
   if (item && item.sprite) { sprite.src = 'sprites/' + item.sprite; sprite.hidden = false; sprite.onerror = () => { sprite.hidden = true; }; }
   else sprite.hidden = true;
@@ -367,6 +389,7 @@ function render() {
   $('item-btn').classList.toggle('carrier-only-blocked', !!(item && item.carrierOnly && !pstate.carrying));
   if (item && item.carrierOnly && !pstate.carrying) { $('item-btn').disabled = true; $('item-hint').textContent = 'carrier only'; }
   $('pass-btn').hidden = !pstate.carrying;
+  $('pass-hint').hidden = !pstate.carrying;
 
   // Ticker
   $('ticker').replaceChildren();
