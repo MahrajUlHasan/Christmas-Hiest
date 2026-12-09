@@ -50,3 +50,8 @@ sysinfo.txt
 *.stackdump
 crashlytics-build.properties
 qr-*.png
+
+# local junk
+*.log
+My project/UpgradeLog*
+My project/Assets/New Scene*
