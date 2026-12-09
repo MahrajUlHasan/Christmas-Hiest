@@ -167,10 +167,11 @@ namespace Heist
             _splashTitle.text = win ? (teamId == null ? "THE GIFT REMAINS UNSTOLEN" : "WINNERS!") : reason == "steal" ? "HEIST!" : "GIFT TAKEN!";
             _splashName.text = c != null ? c.playerName.ToUpperInvariant() : "";
             _splashTeam.text = teamId != null ? $"TEAM {TeamInfo.Name(teamId)}" + (win ? "" : " HAS THE GIFT") : "nobody held the gift";
+            if (win) _splashTeam.text += "\n<size=60%>host: press R for the lobby</size>";
             _splashTitle.color = _splashName.color = Color.white; _splashTeam.color = col;
             AudioManager.Instance?.Play(win ? "game_over" : "splash", 0.9f);
 
-            float dur = win ? 6f : 1.6f, t = 0;
+            float dur = win ? 12f : 1.6f, t = 0;
             while (t < dur)
             {
                 t += Time.unscaledDeltaTime;

@@ -14,7 +14,7 @@ namespace Heist.Net
         TextMeshProUGUI _title, _code, _url, _hint, _status;
         RawImage _qr;
         GameObject _root;
-        Transform _roster; TextMeshProUGUI _mapLabel, _count;
+        Transform _roster; TextMeshProUGUI _mapLabel, _count, _controls;
 
         void Awake() { Instance = this; Build(); }
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -34,7 +34,8 @@ namespace Heist.Net
             _qr.color = Color.white; _qr.enabled = false;
             _code = Txt("Code", new Vector2(0.5f, 0), new Vector2(0, 190), 130, new Color(1f, 0.85f, 0.3f)); _code.fontStyle = FontStyles.Bold; _code.characterSpacing = 20;
             _url = Txt("Url", new Vector2(0.5f, 0), new Vector2(0, 110), 40, Color.white);
-            _status = Txt("Status", new Vector2(0.5f, 0), new Vector2(0, 40), 30, new Color(0.7f, 0.8f, 1f)); _status.text = "Host: open /host, enter the code, pick a map and press Start";
+            _status = Txt("Status", new Vector2(0.5f, 0), new Vector2(0, 40), 26, new Color(0.7f, 0.8f, 1f)); _status.text = "";
+            _controls = Txt("Controls", new Vector2(1, 0), new Vector2(-40, 40), 30, Color.white); _controls.alignment = TextAlignmentOptions.BottomRight; _controls.rectTransform.sizeDelta = new Vector2(760, 260); _controls.text = "";
             // roster: team cards down the left, player count + map on the right
             var rosterGo = new GameObject("Roster"); rosterGo.transform.SetParent(transform, false);
             var rrt = rosterGo.AddComponent<RectTransform>(); rrt.anchorMin = new Vector2(0, 1); rrt.anchorMax = new Vector2(0, 1); rrt.pivot = new Vector2(0, 1); rrt.anchoredPosition = new Vector2(40, -40); rrt.sizeDelta = new Vector2(480, 1000);
@@ -100,6 +101,10 @@ namespace Heist.Net
             var c = HeistClient.Instance;
             if (c == null) return;
             _hint.text = c.connected ? "Scan to join on your phone" : "Connecting to server " + c.serverUrl + " ... " + ServerLauncher.Status;
+            var map = MapRegistry.All[Mathf.Clamp(c.mapIndex, 0, MapRegistry.All.Length - 1)];
+            string gate = c.CanStart ? "<color=#6fe08a>ENTER  start the match</color>" : "<color=#ff6b6b>Need 2+ teams with players to start</color>";
+            _controls.text = $"<b>HOST CONTROLS</b>\n{gate}\n<  >  map: <color=#ffe066>{map.name}</color>\n^  v  duration: <color=#ffe066>{c.durationSec / 60}:{c.durationSec % 60:00}</color>\nR  reset room";
+            _status.text = string.IsNullOrEmpty(c.joinUrl) ? "" : "Host from a phone instead: " + c.joinUrl + "/host?room=" + c.roomCode;
         }
 
         TextMeshProUGUI Txt(string name, Vector2 anchor, Vector2 pos, float size, Color color)

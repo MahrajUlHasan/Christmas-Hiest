@@ -7,12 +7,13 @@
 <main id="stage">
   <section id="create" class="screen active" aria-label="Create room">
     <h1>🎄 Christmas Heist</h1>
-    <button id="create-party">Create Party</button>
-    <div id="rejoin-block" hidden>
-      <p class="muted">…or re-enter a room code:</p>
+    <div id="rejoin-block">
+      <p class="muted">Enter the 4-letter code shown on the game screen:</p>
       <input id="rejoin-code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XMAS">
-      <button id="rejoin-btn" class="secondary">Rejoin as host</button>
+      <button id="rejoin-btn">Host this room</button>
     </div>
+    <p class="muted">…or, if the screen is not up yet:</p>
+    <button id="create-party" class="secondary">Create Party</button>
   </section>
 
   <section id="lobby" class="screen" aria-label="Lobby">
@@ -49,6 +50,7 @@
 
 <footer id="controls">
   <button id="reset" class="secondary" disabled>Reset to lobby</button>
+  <button id="change-room" class="secondary">Change room</button>
   <span id="status" class="muted" role="status"></span>
 </footer>
 <button id="controls-toggle" title="Show/hide host controls">⚙</button>
@@ -255,6 +257,10 @@ $('start').onclick = () => {
 $('reset').onclick = () => { if (confirm('Reset to lobby? Teams and players are kept.')) send('host_reset'); };
 $('controls-toggle').onclick = () => $('controls').classList.toggle('hidden');
 
+$('change-room').onclick = () => { roomCode = ''; try { sessionStorage.removeItem('christmas-heist-host-room'); } catch (_) {} if (socket) socket.close(); showScreen('create'); };
+// /host?room=XMAS joins straight away (the game screen prints this link)
+const urlRoom = new URLSearchParams(location.search).get('room');
+if (urlRoom && /^[A-Za-z]{4}$/.test(urlRoom)) joinRoom(urlRoom);
 $('rejoin-code').value = roomCode; // prefill with the previously created room, if any
 setInterval(render, 250);
 </script>

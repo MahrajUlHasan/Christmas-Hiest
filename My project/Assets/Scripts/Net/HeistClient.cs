@@ -31,8 +31,12 @@ namespace Heist.Net
         public string joinUrl = "";
         public bool connected;
 
-        ClientWebSocket _ws;
+        ClientWebSocket _ws, _host;
         CancellationTokenSource _cts;
+        [Header("Host controls (on the big screen)")]
+        public int durationSec = 240;
+        public int mapIndex;
+        public int lobbyTeams, lobbyPlayers;
         readonly ConcurrentQueue<string> _inbox = new();
         readonly Dictionary<string, PlayerController> _players = new();
         readonly Dictionary<string, string> _lastState = new();
@@ -94,6 +98,7 @@ namespace Heist.Net
                     _ws = new ClientWebSocket();
                     await _ws.ConnectAsync(new Uri(wsUrl), _cts.Token);
                     connected = true;
+                    _ = ConnectHost();
                     Debug.Log("HeistClient: connected to " + wsUrl);
                     await ReceiveLoop();
                 }
@@ -103,6 +108,37 @@ namespace Heist.Net
                 await Task.Delay(2000);
             }
         }
+
+        /// Second socket as role=host so the laptop running the screen can start/reset without the /host page.
+        async Task ConnectHost()
+        {
+            try
+            {
+                _host?.Dispose();
+                _host = new ClientWebSocket();
+                var url = serverUrl.Replace("http://", "ws://").Replace("https://", "wss://") + "/ws?role=host&room=" + roomCode;
+                await _host.ConnectAsync(new Uri(url), _cts.Token);
+                var buf = new byte[1 << 14];
+                while (_host.State == WebSocketState.Open && !_cts.IsCancellationRequested) await _host.ReceiveAsync(new ArraySegment<byte>(buf), _cts.Token); // drain; the game socket already gets everything we need
+            }
+            catch (Exception e) { if (!_cts.IsCancellationRequested) Debug.LogWarning("HeistClient host socket: " + e.Message); }
+        }
+
+        void SendHost(Dictionary<string, object> msg)
+        {
+            if (_host == null || _host.State != WebSocketState.Open) { Debug.LogWarning("HeistClient: host socket not open"); return; }
+            var bytes = Encoding.UTF8.GetBytes(Json.Serialize(msg));
+            _ = _host.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, _cts.Token);
+        }
+
+        public bool CanStart => connected && phase == "lobby" && lobbyTeams >= 2;
+        public void HostStart() { if (!CanStart) return; var m = Msg("host_start"); m["durationSec"] = durationSec; SendHost(m); }
+        public void HostSelectMap(int delta)
+        {
+            mapIndex = (mapIndex + delta + MapRegistry.All.Length) % MapRegistry.All.Length;
+            var m = Msg("host_select_map"); m["mapId"] = MapRegistry.All[mapIndex].id; SendHost(m);
+        }
+        public void HostReset() { SendHost(Msg("host_reset")); }
 
         async Task ReceiveLoop()
         {
@@ -126,11 +162,29 @@ namespace Heist.Net
 
         Dictionary<string, object> Msg(string type) => new() { ["type"] = type };
 
-        void OnDestroy() { _cts?.Cancel(); try { _ws?.Dispose(); } catch { } }
+        void OnDestroy() { _cts?.Cancel(); try { _ws?.Dispose(); _host?.Dispose(); } catch { } }
+
+        /// Big-screen host keys: Enter start, Left/Right map, Up/Down duration, R reset (lobby or game over).
+        void HostKeys()
+        {
+            var k = UnityEngine.InputSystem.Keyboard.current; if (k == null) return;
+            var mm = MatchManager.Instance;
+            if (phase == "lobby")
+            {
+                if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) HostStart();
+                if (k.leftArrowKey.wasPressedThisFrame) HostSelectMap(-1);
+                if (k.rightArrowKey.wasPressedThisFrame) HostSelectMap(1);
+                if (k.upArrowKey.wasPressedThisFrame) durationSec = Mathf.Min(900, durationSec + 30);
+                if (k.downArrowKey.wasPressedThisFrame) durationSec = Mathf.Max(30, durationSec - 30);
+            }
+            if (k.rKey.wasPressedThisFrame && (phase == "lobby" || (mm != null && mm.phase == "over"))) HostReset();
+            if (k.escapeKey.wasPressedThisFrame && phase == "lobby") Application.Quit();
+        }
 
         // ------------------------------------------------------------------ inbound
         void Update()
         {
+            HostKeys();
             while (_inbox.TryDequeue(out var raw))
             {
                 Dictionary<string, object> m;
@@ -165,7 +219,15 @@ namespace Heist.Net
                         if (mm.phase == "playing") SendGameState(null);
                     }
                     break;
-                case "lobby_state": ApplyTeams(Json.Arr(m, "teams")); LobbyUI.Instance?.SetRoster(Json.Arr(m, "players"), Json.Arr(m, "teams"), Json.Str(m, "mapId")); break;
+                case "lobby_state":
+                    ApplyTeams(Json.Arr(m, "teams"));
+                    phase = Json.Str(m, "phase", phase);
+                    var lt = Json.Arr(m, "teams"); lobbyTeams = 0;
+                    if (lt != null) foreach (var o in lt) if (o is Dictionary<string, object> t && (Json.Arr(t, "members")?.Count ?? 0) > 0) lobbyTeams++;
+                    lobbyPlayers = Json.Arr(m, "players")?.Count ?? 0;
+                    var curMap = Json.Str(m, "mapId"); for (int i = 0; i < MapRegistry.All.Length; i++) if (MapRegistry.All[i].id == curMap) mapIndex = i;
+                    LobbyUI.Instance?.SetRoster(Json.Arr(m, "players"), lt, curMap);
+                    break;
                 case "match_start": StartCoroutine(StartMatch(m)); break;
                 case "player_input": OnInput(m); break;
                 case "player_joined": OnPlayerJoined(Json.Str(m, "name"), Json.Str(m, "teamId")); break;
