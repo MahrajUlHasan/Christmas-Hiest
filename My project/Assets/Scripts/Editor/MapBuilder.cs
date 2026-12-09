@@ -110,7 +110,7 @@ namespace Heist.EditorTools
             var cam = new GameObject("Main Camera").AddComponent<Camera>();
             cam.tag = "MainCamera"; cam.orthographic = true; cam.orthographicSize = H / 2f;
             cam.transform.position = new Vector3(W / 2f, H / 2f, -10);
-            cam.backgroundColor = new Color(0.07f, 0.1f, 0.09f); cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.68f, 0.78f, 0.91f); cam.clearFlags = CameraClearFlags.SolidColor; // pale winter sky
             cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
             var pp = cam.gameObject.AddComponent<PixelPerfectCamera>();
             pp.assetsPPU = 16; pp.refResolutionX = W * 16; pp.refResolutionY = H * 16; pp.cropFrame = PixelPerfectCamera.CropFrame.Windowbox;
