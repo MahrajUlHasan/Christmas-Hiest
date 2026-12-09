@@ -148,16 +148,32 @@ namespace Heist
             target.Knockback(dir, shoveDistance);
         }
 
+        /// Pass lobs the gift toward the facing direction. If a teammate is inside the aim cone
+        /// (45° half-angle, up to passRange) the throw targets their spot — they must still be there
+        /// when it lands. Otherwise it flies passDistance and drops neutral.
+        public float passRange = 10f, passConeDot = 0.7f;
         public bool Pass(PlayerController carrier)
         {
             if (phase != "playing" || Carrier != carrier) return false;
             var st = carrier.GetComponent<PlayerStatus>();
             if (!st.CanAct || st.Has(StatusKind.sacked)) return false;
             var dir = carrier.Facing;
-            gift.Throw(carrier, dir, passDistance, passTime);
+
+            PlayerController mate = null; float best = passRange;
+            foreach (var p in players)
+            {
+                if (p == carrier || p.teamId != carrier.teamId || p.Elevation != carrier.Elevation) continue;
+                var d = (Vector2)p.transform.position - (Vector2)carrier.transform.position;
+                if (d.magnitude > best || Vector2.Dot(d.normalized, dir) < passConeDot) continue;
+                best = d.magnitude; mate = p;
+            }
+
+            var to = mate != null ? (Vector2)mate.transform.position : (Vector2)carrier.transform.position + dir * passDistance;
+            var dist = Vector2.Distance(carrier.transform.position, to);
+            gift.ThrowTo(carrier, to, passTime + dist * 0.04f);
             st.Add(StatusKind.cooldown_pass, 1f);
             HolderChanged?.Invoke(null, carrier, "pass");
-            GameEvent?.Invoke("pass", $"{carrier.playerName} threw the gift!");
+            GameEvent?.Invoke("pass", mate != null ? $"{carrier.playerName} passed to {mate.playerName}!" : $"{carrier.playerName} threw the gift!");
             return true;
         }
 

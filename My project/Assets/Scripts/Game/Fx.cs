@@ -44,7 +44,33 @@ namespace Heist
         }
 
         /// Pixel burst that also leaves a quick white ring: used for item use.
-        public static void Puff(Vector3 pos, Color color) { Burst(pos, color, 12, 3f); Burst(pos, Color.white, 6, 1.5f); }
+        public static void Puff(Vector3 pos, Color color) { Burst(pos, color, 12, 3f); Burst(pos, Color.white, 6, 1.5f); Sparkles(pos, color); }
+
+        /// Unity ParticleSystem sparkle shower for pickups and item use.
+        public static void Sparkles(Vector3 pos, Color color)
+        {
+            Ensure();
+            var go = new GameObject("Sparkles");
+            go.transform.position = pos;
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startLifetime = 0.7f; main.startSpeed = 4f; main.startSize = 0.18f;
+            main.startColor = color; main.maxParticles = 40; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 0;
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 30) });
+            var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Circle; shape.radius = 0.3f;
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var g = new Gradient(); g.SetKeys(
+                new[] { new GradientColorKey(color, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            rend.sortingOrder = 60;
+            _i.StartCoroutine(_i.KillAfter(go, main.startLifetime.constantMax + 0.5f));
+            ps.Play();
+        }
+
+        IEnumerator KillAfter(GameObject go, float t) { yield return new WaitForSeconds(t); Destroy(go); }
 
         IEnumerator Fly(Transform t, Vector2 v, float life)
         {

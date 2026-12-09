@@ -249,9 +249,8 @@ function updateStick(e) {
 }
 function pushInput() {
   if (phase !== 'playing') return;
-  let x = stickMove.x, y = stickMove.y;
-  if (isReversed()) { x = -x; y = -y; } // phone-side inversion for "naughty" coal status
-  send('input', { move: { x: Math.trunc(x * 1000) / 1000, y: Math.trunc(y * 1000) / 1000 }, seq: ++seq });
+  // Coal reversal is applied server-side by Unity; sending pre-negated input would cancel it.
+  send('input', { move: { x: Math.trunc(stickMove.x * 1000) / 1000, y: Math.trunc(stickMove.y * 1000) / 1000 }, seq: ++seq });
 }
 zone.addEventListener('pointerdown', e => {
   if (stickId !== null || phase !== 'playing' || matchMedia('(orientation: portrait)').matches) return;

@@ -37,11 +37,16 @@ namespace Heist
         float _dashUntil, _dashReadyAt;
         Vector2 _dashDir;
         float _speedMul = 1f;
+        Transform _aimArrow;
+        PlayerInventory _inv;
+        static Sprite _arrowSprite;
 
         void Awake()
         {
             _rb = GetComponent<Rigidbody2D>();
             _status = GetComponent<PlayerStatus>();
+            _inv = GetComponent<PlayerInventory>();
+            MakeAimArrow();
             _rb.gravityScale = 0;
             _rb.freezeRotation = true;
             _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
@@ -131,8 +136,48 @@ namespace Heist
             if (!IsDashing && move.sqrMagnitude > 0.01f) Facing = move.normalized;
         }
 
+        // ---- aim arrow: floats in the facing direction while carrying or holding an aimed item
+        void MakeAimArrow()
+        {
+            if (_arrowSprite == null)
+            {
+                const int w = 16, h = 16;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                    tex.SetPixel(x, y, Mathf.Abs(x - w / 2f) <= (y / 2f) ? Color.white : Color.clear);
+                tex.Apply();
+                _arrowSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.25f), 16f);
+            }
+            var go = new GameObject("AimArrow");
+            go.transform.SetParent(transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = _arrowSprite; sr.sortingOrder = 40; sr.color = new Color(1f, 1f, 1f, 0.85f);
+            go.transform.localScale = Vector3.one * 0.8f;
+            go.SetActive(false);
+            _aimArrow = go.transform;
+        }
+
+        void UpdateAimArrow()
+        {
+            if (_aimArrow == null) return;
+            bool show = Carrying;
+            if (!show && _inv != null && _inv.HasItem)
+            {
+                var def = ItemCatalog.Instance != null ? ItemCatalog.Instance.Get(_inv.itemId) : null;
+                show = def != null && def.aimed;
+            }
+            _aimArrow.gameObject.SetActive(show && MatchManager.Instance != null && MatchManager.Instance.phase == "playing");
+            if (!_aimArrow.gameObject.activeSelf) return;
+            _aimArrow.position = (Vector2)transform.position + Facing * 1.4f + Vector2.up * 0.9f;
+            float ang = Mathf.Atan2(Facing.y, Facing.x) * Mathf.Rad2Deg - 90f;
+            _aimArrow.rotation = Quaternion.Euler(0, 0, ang);
+            var c = TeamInfo.Color(teamId); c.a = 0.85f;
+            _aimArrow.GetComponent<SpriteRenderer>().color = c;
+        }
+
         void Update()
         {
+            UpdateAimArrow();
             if (anim == null) return;
             if (_status.Has(StatusKind.frozen)) anim.Play("frozen", Facing);
             else if (_status.Has(StatusKind.stunned)) anim.Play("stunned", Facing);

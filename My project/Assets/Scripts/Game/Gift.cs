@@ -55,12 +55,22 @@ namespace Heist
 
         public void Throw(PlayerController from, Vector2 dir, float distance, float duration)
         {
+            ThrowTo(from, (Vector2)from.transform.position + dir.normalized * distance, duration);
+        }
+
+        /// Lob the gift at an explicit ground target; walls still cut it short along the flight line.
+        public void ThrowTo(PlayerController from, Vector2 to, float duration)
+        {
             SetCarrier(null);
             _thrower = from; _throwerBlockUntil = Time.time + duration + 1f;
-            _airFrom = from.transform.position + Vector3.up * 1.2f; _airTo = (Vector2)from.transform.position + dir.normalized * distance;
-            // don't throw into a wall: stop at the first blocking collider
-            var hit = Physics2D.Raycast(from.transform.position, dir, distance, LayerMask.GetMask("Walls"));
-            if (hit.collider != null) _airTo = hit.point - dir.normalized * 0.4f;
+            _airFrom = from.transform.position + Vector3.up * 1.2f; _airTo = to;
+            var dir = _airTo - (Vector2)from.transform.position;
+            var dist = dir.magnitude;
+            if (dist > 0.01f)
+            {
+                var hit = Physics2D.Raycast(from.transform.position, dir / dist, dist, LayerMask.GetMask("Walls"));
+                if (hit.collider != null) _airTo = hit.point - (dir / dist) * 0.4f;
+            }
             _airT = 0; _airDur = duration; state = State.InAir; _col.enabled = false; _sr.enabled = true;
             transform.position = _airFrom;
         }

@@ -62,6 +62,7 @@ namespace Heist
             var inv = other.GetComponentInParent<PlayerInventory>();
             if (inv == null || !inv.Give(itemId)) return;
             Fx.Burst(transform.position, new Color(1f, 0.9f, 0.4f), 10, 3f);
+            Fx.Sparkles(transform.position, new Color(1f, 0.9f, 0.4f));
             spawner?.OnTaken(this);
             Destroy(gameObject);
         }
