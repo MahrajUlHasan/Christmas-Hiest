@@ -38,6 +38,7 @@
     <div id="play-main">
       <div id="clock" aria-label="Time remaining">--:--</div>
       <div id="holder-banner">GIFT IS LOOSE</div>
+      <canvas id="board" width="960" height="544" aria-label="Live arena view"></canvas>
       <div id="hold-bars"></div>
       <div id="countdown-overlay" hidden></div>
       <div id="paused-overlay" hidden>Screen disconnected — waiting…</div>
@@ -71,6 +72,7 @@ const MAP_GRADIENTS = {
 let roomCode = '', socket, phase = 'lobby', teams = [], players = [], maps = [], mapId = null;
 let holder = null, endsAtMs = 0, startsAtMs = 0, offset = 0, overtime = false;
 let screenConnected = false, events = [], stats = { holdMs: {}, steals: {} };
+let posSnapshot = null;
 let toastTimeout;
 try { roomCode = sessionStorage.getItem('christmas-heist-host-room') || ''; } catch (_) {}
 
@@ -150,6 +152,7 @@ function receive(m) {
     case 'holder_change':
       holder = m.teamId == null ? null : { teamId: m.teamId, name: m.name };
       break;
+    case 'positions': posSnapshot = m; drawBoard(); break;
     case 'event': events.push(m.text || m.kind); if (events.length > 8) events.shift(); break;
     case 'stats_update': stats = { holdMs: m.holdMs || {}, steals: m.steals || {} }; break;
     case 'game_state':
@@ -176,6 +179,48 @@ function chip(t, holding) {
     `${escapeHtml(n)}${players.some(p => p.name === n && p.connected === false) ? ' 💤' : ''}<button class="kick" data-name="${escapeHtml(n)}" title="Kick">✕</button>`
   ).join(' ') || '—';
   return `<div class="chip${holding ? ' holding' : ''}" style="background:${t.color}">${escapeHtml(t.name)}<span class="members">${names}</span></div>`;
+}
+
+// Spectator board: top-down view from Unity's 10 Hz positions snapshot.
+// Unity coords are y-up; canvas is y-down, so flip.
+function drawBoard() {
+  const cv = $('board'); if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  if (!posSnapshot || phase !== 'playing' && phase !== 'countdown') return;
+  const sx = posSnapshot.size?.x || 60, sy = posSnapshot.size?.y || 34;
+  const scale = Math.min(W / sx, H / sy);
+  const ox = (W - sx * scale) / 2, oy = (H - sy * scale) / 2;
+  const px = (x, y) => [ox + x * scale, oy + (sy - y) * scale];
+
+  // snowy board bg + faint grid
+  ctx.fillStyle = '#e8f1fb'; ctx.fillRect(ox, oy, sx * scale, sy * scale);
+  ctx.strokeStyle = 'rgba(120,150,190,.18)'; ctx.lineWidth = 1;
+  for (let i = 0; i <= sx; i += 4) { ctx.beginPath(); ctx.moveTo(ox + i * scale, oy); ctx.lineTo(ox + i * scale, oy + sy * scale); ctx.stroke(); }
+  for (let j = 0; j <= sy; j += 4) { ctx.beginPath(); ctx.moveTo(ox, oy + j * scale); ctx.lineTo(ox + sx * scale, oy + j * scale); ctx.stroke(); }
+
+  const g = posSnapshot.gift;
+  if (g && g.state !== 'Carried') {
+    const [gx, gy] = px(g.x, g.y);
+    ctx.font = `${Math.max(18, scale * 1.6)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🎁', gx, gy);
+  }
+  for (const p of posSnapshot.players || []) {
+    const [x, y] = px(p.x, p.y);
+    const col = (team(p.teamId) || {}).color || '#888';
+    // facing tick
+    ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + (p.fx || 0) * scale * 0.7, y - (p.fy || 0) * scale * 0.7);
+    ctx.lineTo(x + (p.fx || 0) * scale * 1.4, y - (p.fy || 0) * scale * 1.4); ctx.stroke();
+    // player dot
+    ctx.beginPath(); ctx.arc(x, y, Math.max(6, scale * 0.55), 0, 7);
+    ctx.fillStyle = p.carrying ? '#f0b429' : col; ctx.fill();
+    ctx.lineWidth = p.carrying ? 3 : 1.5; ctx.strokeStyle = p.carrying ? '#8a5d0a' : '#fff'; ctx.stroke();
+    // name
+    ctx.font = `bold ${Math.max(9, scale * 0.65)}px system-ui`; ctx.fillStyle = '#20344a';
+    ctx.textAlign = 'center'; ctx.fillText(p.name, x, y - Math.max(9, scale * 0.8));
+  }
 }
 
 function renderRoster() {

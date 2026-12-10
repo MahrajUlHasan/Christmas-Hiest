@@ -94,3 +94,6 @@ button:disabled { opacity: .4; cursor: default; }
 .muted { color: #9aa4c0; }
 .toast { position: fixed; left: 50%; bottom: 4rem; transform: translateX(-50%); background: #b91c1c; color: #fff; padding: .7rem 1.4rem; border-radius: .6rem; z-index: 60; font-size: 1.1rem; }
 .toast[hidden] { display: none; }
+
+/* Spectator canvas (live arena view from Unity positions feed) */
+#board { width: min(100%, 92vmin); max-height: 44vh; aspect-ratio: 60/34; border-radius: 1.2vmin; box-shadow: 0 .4vmin 2vmin rgba(20,35,60,.35); background: #e8f1fb; }

@@ -200,7 +200,30 @@ namespace Heist.Net
                 var t = Msg("timer"); t["endsAtMs"] = ServerNowMs + mm.TimeLeft * 1000.0; t["serverNowMs"] = ServerNowMs; t["overtime"] = mm.overtime; Send(t);
             }
             if (mm.phase == "playing" && Time.time >= _nextStats) { _nextStats = Time.time + 5f; SendStats("stats_update"); }
+            if (mm.phase == "playing" && Time.time >= _nextPos) { _nextPos = Time.time + 0.1f; SendPositions(); }
             if (Time.time >= _nextState) { _nextState = Time.time + 0.2f; foreach (var pc in _players.Values) SendPlayerState(pc, false); }
+        }
+
+        /// 10 Hz spectator snapshot for the /host canvas board: player positions, gift, map size.
+        float _nextPos;
+        void SendPositions()
+        {
+            var mm = MatchManager.Instance;
+            var ps = new List<object>();
+            foreach (var pc in mm.players)
+            {
+                var v = (Vector2)pc.transform.position;
+                ps.Add(new Dictionary<string, object>
+                {
+                    ["name"] = pc.playerName, ["teamId"] = pc.teamId, ["x"] = v.x, ["y"] = v.y,
+                    ["e"] = pc.Elevation, ["carrying"] = pc.Carrying, ["fx"] = pc.Facing.x, ["fy"] = pc.Facing.y,
+                });
+            }
+            var m = Msg("positions"); m["to"] = "host";
+            m["players"] = ps;
+            if (mm.gift != null) { var g = mm.gift.Position; m["gift"] = new Dictionary<string, object> { ["x"] = g.x, ["y"] = g.y, ["state"] = mm.gift.state.ToString() }; }
+            if (_map != null) m["size"] = new Dictionary<string, object> { ["x"] = _map.size.x, ["y"] = _map.size.y };
+            Send(m);
         }
 
         void Handle(Dictionary<string, object> m)

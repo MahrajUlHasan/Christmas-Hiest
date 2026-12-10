@@ -13,7 +13,7 @@ const palette = ['#e63946', '#2a9d8f', '#e9c46a', '#9b5de5', '#00b4d8', '#f15bb5
 const phoneRoot = path.resolve(__dirname, '../phone');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const IDLE_ROOM_MS = 15 * 60 * 1000;
-const relayTypes = new Set(['map_list', 'phase', 'timer', 'holder_change', 'player_state', 'event', 'stats_update', 'game_over', 'game_state']);
+const relayTypes = new Set(['map_list', 'phase', 'timer', 'holder_change', 'player_state', 'event', 'stats_update', 'game_over', 'game_state', 'positions']);
 const inputTypes = new Set(['input', 'dash', 'use_item', 'pass']);
 const send = (ws, message) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)); };
 const error = (ws, code, msg) => send(ws, { type: 'error', code, msg });
