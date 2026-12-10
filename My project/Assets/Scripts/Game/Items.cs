@@ -68,11 +68,13 @@ namespace Heist
         }
     }
 
-    /// Every 12 s one random empty spawn point gets a random item; max 6 on the map. Uses MapInfo.itemSpawns.
+    /// Every 12 s tops items up: at least `snowballTarget` snowballs are always on the map,
+    /// plus up to `maxOnMap` other random items. Uses MapInfo.itemSpawns.
     public class ItemSpawner : MonoBehaviour
     {
         public float interval = 12f;
-        public int maxOnMap = 6;
+        public int maxOnMap = 4;
+        public int snowballTarget = 10;
         public int seed = 1234;
         readonly Dictionary<int, ItemPickup> _occupied = new();
         System.Random _rng;
@@ -84,7 +86,7 @@ namespace Heist
             _map = map; _rng = new System.Random(seed); _next = Time.time + interval;
             foreach (var p in _occupied.Values) if (p != null) Destroy(p.gameObject);
             _occupied.Clear();
-            if (initialBurst) for (int i = 0; i < 3; i++) SpawnOne();
+            if (initialBurst) TopUp();
             enabled = true;
         }
 
@@ -95,17 +97,28 @@ namespace Heist
             if (_map == null || MatchManager.Instance == null || MatchManager.Instance.phase != "playing") return;
             if (Time.time < _next) return;
             _next = Time.time + interval;
-            SpawnOne();
+            TopUp();
         }
 
-        void SpawnOne()
+        List<int> FreeSpots() => Enumerable.Range(0, _map.itemSpawns.Count).Where(i => !_occupied.TryGetValue(i, out var p) || p == null).ToList();
+
+        void SpawnAt(int idx, string id) => _occupied[idx] = ItemPickup.Spawn(id, _map.itemSpawns[idx], this);
+
+        void TopUp()
         {
-            if (_occupied.Count >= maxOnMap || _map.itemSpawns.Count == 0) return;
-            var free = Enumerable.Range(0, _map.itemSpawns.Count).Where(i => !_occupied.ContainsKey(i)).ToList();
-            if (free.Count == 0) return;
-            int idx = free[_rng.Next(free.Count)];
-            var item = ItemCatalog.Instance.Roll(_rng);
-            _occupied[idx] = ItemPickup.Spawn(item.id, _map.itemSpawns[idx], this);
+            if (_map.itemSpawns.Count == 0) return;
+            var free = FreeSpots();
+            int snowballs = _occupied.Values.Count(p => p != null && p.itemId == "snowball");
+            while (snowballs < snowballTarget && free.Count > 0)
+            {
+                int i = _rng.Next(free.Count); SpawnAt(free[i], "snowball"); free.RemoveAt(i); snowballs++;
+            }
+            int others = _occupied.Values.Count(p => p != null && p.itemId != "snowball");
+            if (others < maxOnMap && free.Count > 0)
+            {
+                var item = ItemCatalog.Instance.Roll(_rng);
+                SpawnAt(free[_rng.Next(free.Count)], item.id);
+            }
         }
 
         public void OnTaken(ItemPickup p)

@@ -35,7 +35,8 @@ namespace Heist
         {
             var mm = MatchManager.Instance; if (mm == null) return;
             mm.HolderChanged += OnHolder;
-            mm.GameEvent += (k, t) => AddEvent(t);
+            // panel log shows gift events only — item pickup/use spam is noise
+            mm.GameEvent += (k, t) => { if (k == "pickup" || k == "steal" || k == "pass" || k == "drop" || k == "overtime") AddEvent(t); };
             mm.GameOver += OnGameOver;
             mm.PhaseChanged += p => { if (p == "playing") { _events.Clear(); _ticker.text = ""; BuildBars(mm); SetBanner(null); } };
             if (mm.phase == "playing") { BuildBars(mm); SetBanner(mm.Carrier); }
@@ -57,34 +58,42 @@ namespace Heist
             _splashTeam = Txt("SplashTeam", new Vector2(0.5f, 0.5f), new Vector2(0, -380), new Vector2(1600, 80), 56, Color.white, _splashBg.transform);
             _splashBg.gameObject.SetActive(false);
 
-            // timer top center with a dark plate
-            var plate = Img("TimerPlate", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -16), new Vector2(360, 120), new Color(0.05f, 0.04f, 0.12f, 0.85f));
-            _timer = Txt("Timer", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(360, 120), 86, Color.white, plate.transform);
+            // ---- right side panel (~24% of a 1920-wide reference) holding all match info
+            var panel = Img("Panel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.04f, 0.05f, 0.10f, 0.94f));
+            var prt = panel.rectTransform;
+            prt.anchorMin = new Vector2(1, 0); prt.anchorMax = new Vector2(1, 1); prt.pivot = new Vector2(1, 0.5f);
+            prt.offsetMin = new Vector2(-460, 0); prt.offsetMax = Vector2.zero;
+
+            // timer top of panel with a dark plate
+            var plate = Img("TimerPlate", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -64), new Vector2(400, 116), new Color(0.09f, 0.09f, 0.18f, 0.95f), panel.transform);
+            _timer = Txt("Timer", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(400, 116), 82, Color.white, plate.transform);
             _timer.text = "4:00"; _timer.fontStyle = FontStyles.Bold;
-            _overtime = Txt("Overtime", new Vector2(0.5f, 1), new Vector2(0, -140), new Vector2(600, 50), 36, new Color(1f, 0.42f, 0.42f)); _overtime.text = "";
+            _overtime = Txt("Overtime", new Vector2(0.5f, 1), new Vector2(0, -186), new Vector2(420, 44), 30, new Color(1f, 0.42f, 0.42f), panel.transform); _overtime.text = "";
 
             // holder banner under the timer
-            _bannerBg = Img("Banner", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(900, 86), new Color(0.3f, 0.3f, 0.35f, 0.9f)); _bannerRect = _bannerBg.rectTransform;
-            _bannerStripe = Img("Stripe", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(18, 86), Color.white, _bannerBg.transform);
-            _banner = Txt("BannerText", new Vector2(0.5f, 0.5f), new Vector2(0, 10), new Vector2(880, 60), 44, Color.white, _bannerBg.transform); _banner.fontStyle = FontStyles.Bold;
-            _bannerSub = Txt("BannerSub", new Vector2(0.5f, 0.5f), new Vector2(0, -26), new Vector2(880, 30), 24, new Color(1, 1, 1, 0.85f), _bannerBg.transform);
+            _bannerBg = Img("Banner", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -270), new Vector2(430, 92), new Color(0.3f, 0.3f, 0.35f, 0.9f), panel.transform); _bannerRect = _bannerBg.rectTransform;
+            _bannerStripe = Img("Stripe", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(16, 92), Color.white, _bannerBg.transform);
+            _banner = Txt("BannerText", new Vector2(0.5f, 0.5f), new Vector2(0, 12), new Vector2(400, 56), 34, Color.white, _bannerBg.transform); _banner.fontStyle = FontStyles.Bold; _banner.textWrappingMode = TextWrappingModes.Normal;
+            _bannerSub = Txt("BannerSub", new Vector2(0.5f, 0.5f), new Vector2(0, -26), new Vector2(400, 30), 24, new Color(1, 1, 1, 0.85f), _bannerBg.transform);
             SetBanner(null);
 
-            // event ticker, right side
-            _ticker = Txt("Ticker", new Vector2(1, 1), new Vector2(-24, -24), new Vector2(560, 240), 26, Color.white); _ticker.alignment = TextAlignmentOptions.TopRight; _ticker.text = "";
+            // gift-event log, bottom of the panel
+            _ticker = Txt("Ticker", new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(420, 380), 24, Color.white, panel.transform);
+            _ticker.alignment = TextAlignmentOptions.BottomLeft; _ticker.textWrappingMode = TextWrappingModes.Normal; _ticker.text = "";
         }
 
         void BuildBars(MatchManager mm)
         {
             foreach (var b in _bars) Destroy(b.bar.transform.parent.gameObject);
             _bars.Clear();
+            var panel = transform.Find("Panel"); if (panel == null) return;
             var teams = new List<string>(); foreach (var p in mm.players) if (!teams.Contains(p.teamId)) teams.Add(p.teamId);
             teams.Sort();
             for (int i = 0; i < teams.Count; i++)
             {
-                var row = Img("Row_" + teams[i], new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -24 - i * 44), new Vector2(360, 36), new Color(0.05f, 0.04f, 0.12f, 0.7f));
-                var bar = Img("Bar", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(4, 0), new Vector2(0, 28), TeamInfo.Color(teams[i]), row.transform);
-                var label = Txt("Label", new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(340, 36), 22, Color.white, row.transform); label.alignment = TextAlignmentOptions.Left; label.fontStyle = FontStyles.Bold;
+                var row = Img("Row_" + teams[i], new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -400 - i * 48), new Vector2(410, 40), new Color(0.09f, 0.09f, 0.18f, 0.8f), panel);
+                var bar = Img("Bar", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(4, 0), new Vector2(0, 30), TeamInfo.Color(teams[i]), row.transform);
+                var label = Txt("Label", new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(390, 40), 22, Color.white, row.transform); label.alignment = TextAlignmentOptions.Left; label.fontStyle = FontStyles.Bold;
                 label.text = TeamInfo.Name(teams[i]);
                 _bars.Add((bar, label, teams[i]));
             }
@@ -108,7 +117,7 @@ namespace Heist
             foreach (var (bar, label, team) in _bars)
             {
                 float v = mm.holdSeconds.TryGetValue(team, out var s) ? s : 0;
-                bar.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(bar.rectTransform.sizeDelta.x, 352f * (v / Mathf.Max(total, 1f)), Time.deltaTime * 5f), 28);
+                bar.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(bar.rectTransform.sizeDelta.x, 400f * (v / Mathf.Max(total, 1f)), Time.deltaTime * 5f), 30);
                 label.text = $"{TeamInfo.Name(team)}  {v:0}s";
             }
         }

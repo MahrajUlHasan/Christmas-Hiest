@@ -14,12 +14,12 @@ namespace Heist
             switch (id)
             {
                 case "candy_cane": CandyCane(user, aim); break;
-                case "snowball": Projectile.Fire(user, aim, "snowball", 8f, 14f, hit => { hit.GetComponent<PlayerStatus>().Add(StatusKind.stunned, 1.5f); mm?.Drop(hit); mm?.RaiseEvent("stun", $"{hit.playerName} got snowballed by {user.playerName}!"); }); break;
+                case "snowball": Projectile.Fire(user, aim, "snowball", 24f, 14f, hit => { hit.GetComponent<PlayerStatus>().Add(StatusKind.stunned, 1.5f); mm?.Drop(hit); mm?.RaiseEvent("stun", $"{hit.playerName} got snowballed by {user.playerName}!"); }); break;
                 case "eggnog": st.Add(StatusKind.sped, 4f); break;
                 case "ice_patch": AreaEffect.Spawn(user, user.transform.position, 1.5f, 8f, "ice_patch", (p) => p.GetComponent<PlayerStatus>().Add(StatusKind.on_ice, 0.15f), continuous: true); break;
                 case "tinsel_shield": st.Add(StatusKind.shielded, 6f); break;
                 case "mistletoe_trap": AreaEffect.Spawn(user, user.transform.position, 0.6f, 20f, "mistletoe_trap", (p) => { p.GetComponent<PlayerStatus>().Add(StatusKind.frozen, 2f); mm?.Drop(p); mm?.RaiseEvent("freeze", $"{p.playerName} stepped on {user.playerName}'s mistletoe trap!"); }, continuous: false, armDelay: 0.5f, hidden: true); break;
-                case "coal": Projectile.Fire(user, aim, "coal", 6f, 12f, hit => { hit.GetComponent<PlayerStatus>().Add(StatusKind.reversed, 3f); mm?.RaiseEvent("stun", $"{hit.playerName} got coal. Naughty!"); }); break;
+                case "coal": Projectile.Fire(user, aim, "coal", 18f, 12f, hit => { hit.GetComponent<PlayerStatus>().Add(StatusKind.reversed, 3f); mm?.RaiseEvent("stun", $"{hit.playerName} got coal. Naughty!"); }); break;
                 case "reindeer_bell": if (mm != null) foreach (var p in mm.Team(user.teamId)) p.GetComponent<PlayerStatus>().Add(StatusKind.sped, 5f); break;
                 case "santa_sack": if (user.Carrying) st.Add(StatusKind.sacked, 3f); break;
             }
@@ -48,7 +48,7 @@ namespace Heist
     /// Thrown item: flies straight, hits the first enemy on the same or lower elevation, blocked by walls and shields.
     public class Projectile : MonoBehaviour
     {
-        PlayerController _owner; Vector2 _dir; float _speed, _left; System.Action<PlayerController> _onHit;
+        PlayerController _owner; Vector2 _dir; float _speed, _left, _trailT; System.Action<PlayerController> _onHit;
 
         public static void Fire(PlayerController owner, Vector2 dir, string spriteId, float range, float speed, System.Action<PlayerController> onHit)
         {
@@ -62,8 +62,10 @@ namespace Heist
         {
             float step = _speed * Time.deltaTime; _left -= step;
             var from = (Vector2)transform.position;
-            if (Physics2D.Raycast(from, _dir, step, LayerMask.GetMask("Walls"))) { Destroy(gameObject); return; }
+            if (Physics2D.Raycast(from, _dir, step, LayerMask.GetMask("Walls"))) { Fx.Puff(transform.position, Color.white); Destroy(gameObject); return; }
             transform.position = from + _dir * step;
+            _trailT += Time.deltaTime;
+            if (_trailT > 0.06f) { _trailT = 0; Fx.Burst(transform.position, new Color(1f, 1f, 1f, 0.7f), 2, 0.8f); }
             var mm = MatchManager.Instance;
             if (mm != null)
                 foreach (var p in mm.players)
@@ -73,6 +75,8 @@ namespace Heist
                     var st = p.GetComponent<PlayerStatus>();
                     if (st.Has(StatusKind.shielded)) { st.Remove(StatusKind.shielded); mm.RaiseEvent("shield_block", $"{p.playerName}'s tinsel shield blocked a {name.Substring(5)}!"); }
                     else _onHit(p);
+                    Fx.Burst(transform.position + Vector3.down * 0.6f, TeamInfo.Color(_owner.teamId), 22, 5f);
+                    Fx.Sparkles(transform.position, TeamInfo.Color(_owner.teamId));
                     Destroy(gameObject); return;
                 }
             if (_left <= 0) Destroy(gameObject);
@@ -92,6 +96,7 @@ namespace Heist
             go.transform.localScale = Vector3.one * (hidden ? 0.6f : radius * 2f);
             if (hidden) sr.color = new Color(1, 1, 1, 0.6f);
             var a = go.AddComponent<AreaEffect>(); a._owner = owner; a._radius = radius; a._until = Time.time + lifetime; a._armedAt = Time.time + armDelay; a._apply = apply; a._continuous = continuous;
+            Fx.Puff((Vector3)pos + Vector3.up * 0.5f, TeamInfo.Color(owner.teamId));
         }
 
         void Update()

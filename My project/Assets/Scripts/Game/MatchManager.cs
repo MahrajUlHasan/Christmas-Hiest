@@ -14,7 +14,7 @@ namespace Heist
 
         [Header("Tuning (design doc)")]
         public float stealStun = 1f, stealKnockback = 2f, grace = 2f;
-        public float passDistance = 4f, passTime = 0.4f;
+        public float passDistance = 12f, passTime = 0.4f;
         public float shoveDistance = 2f;
         public float overtimeSeconds = 30f;
 
@@ -151,7 +151,7 @@ namespace Heist
         /// Pass lobs the gift toward the facing direction. If a teammate is inside the aim cone
         /// (45° half-angle, up to passRange) the throw targets their spot — they must still be there
         /// when it lands. Otherwise it flies passDistance and drops neutral.
-        public float passRange = 10f, passConeDot = 0.7f;
+        public float passRange = 30f, passConeDot = 0.7f;
         public bool Pass(PlayerController carrier)
         {
             if (phase != "playing" || Carrier != carrier) return false;
