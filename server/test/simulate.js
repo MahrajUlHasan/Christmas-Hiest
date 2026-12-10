@@ -108,7 +108,7 @@ async function main() {
       await host.wait('error', m => m.code === 'not_enough_teams');
     });
     let teamA, teamB;
-    await check('create/join teams, five-member cap and lobby errors', async () => {
+    await check('create/join teams, uncapped membership and lobby errors', async () => {
       phones[0].send({ type: 'create_team', name: 'Red' });
       teamA = (await host.wait('team_update', m => m.teams.some(t => t.name === 'Red'))).teams[0];
       assert.deepEqual(teamA, { id: 't1', name: 'Red', color: '#e63946', members: ['Alice'] });
@@ -119,7 +119,7 @@ async function main() {
       for (let i = 1; i < 5; i++) phones[i].send({ type: 'join_team', teamId: teamA.id });
       await host.wait('team_update', m => m.teams[0]?.members.length === 5);
       phones[5].send({ type: 'join_team', teamId: teamA.id });
-      await phones[5].wait('error', m => m.code === 'team_full');
+      await host.wait('team_update', m => m.teams[0]?.members.length === 6); // no team cap
       phones[5].send({ type: 'create_team', name: 'Green' });
       teamB = (await host.wait('team_update', m => m.teams.length === 2)).teams[1];
       assert.equal(teamB.color, '#2a9d8f');

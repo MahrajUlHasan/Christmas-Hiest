@@ -10,7 +10,7 @@ namespace Heist
         static readonly string[] DefaultNames = { "RED", "TEAL", "GOLD", "PURPLE", "BLUE", "PINK" };
         static readonly Dictionary<string, string> Names = new();
 
-        public static int Index(string teamId) => int.TryParse(teamId?.TrimStart('t'), out var i) ? Mathf.Clamp(i - 1, 0, 5) : 0;
+        public static int Index(string teamId) => int.TryParse(teamId?.TrimStart('t'), out var i) && i > 0 ? (i - 1) % Hex.Length : 0;
 
         public static Color Color(string teamId)
         {

@@ -200,7 +200,6 @@ function createRoom(code) {
         } else if (msg.type === 'join_team') {
           const team = teams.find(t => t.id === msg.teamId);
           if (!team) { error(ws, 'no_such_team', 'That team does not exist.'); return; }
-          if (player.teamId !== team.id && team.members.length >= 5) { error(ws, 'team_full', 'Teams hold at most five players.'); return; }
           player.teamId = team.id;
         } else player.teamId = null;
         teamUpdate(); return;
