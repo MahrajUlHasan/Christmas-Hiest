@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Christmas Heist</title><link rel="stylesheet" href="style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Christmas Heist</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <div id="offline" class="banner" role="status">Connecting…</div>
 <div id="flash" aria-hidden="true" hidden></div>
@@ -317,9 +317,34 @@ function releaseStick() { if (stickId !== null) endStick({ pointerId: stickId })
 window.addEventListener('blur', releaseStick);
 window.addEventListener('resize', releaseStick);
 
-$('dash-btn').addEventListener('click', () => { if (phase === 'playing' && send('dash')) { buzz(30); beep(620, .09); } });
-$('item-btn').addEventListener('click', () => { if (phase === 'playing' && send('use_item')) { buzz(30); beep(740, .09); } });
-$('pass-btn').addEventListener('click', () => { if (phase === 'playing' && send('pass')) { buzz([40, 40, 40]); beep(520, .09); } });
+// Multi-touch: 'click' only fires for the primary pointer, so a second finger (while the thumb holds the
+// joystick) never triggered it. pointerdown fires for every finger, instantly, on its own target.
+function onPress(id, fn) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (el.disabled) return;
+    el.classList.add('pressed'); fn();
+  });
+  const up = () => el.classList.remove('pressed');
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
+  el.addEventListener('click', e => e.preventDefault()); // keyboard/mouse fallback must not double-fire
+  el.addEventListener('contextmenu', e => e.preventDefault()); // long-press menu
+}
+onPress('dash-btn', () => { if (phase === 'playing' && send('dash')) { buzz(30); beep(620, .09); } });
+onPress('item-btn', () => { if (phase === 'playing' && send('use_item')) { buzz(30); beep(740, .09); } });
+onPress('pass-btn', () => { if (phase === 'playing' && send('pass')) { buzz([40, 40, 40]); beep(520, .09); } });
+
+// No zooming: iOS Safari ignores user-scalable=no, so also block pinch gestures and fast double-taps.
+document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 350 && e.target.closest('#game')) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !e.target.closest('#stick-zone, .ctl')) e.preventDefault(); }, { passive: false });
 
 // ---------- Onboarding hint strip ----------
 const HINTS = [

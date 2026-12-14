@@ -73,7 +73,7 @@ namespace Heist
             // holder banner under the timer
             _bannerBg = Img("Banner", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -270), new Vector2(430, 92), new Color(0.3f, 0.3f, 0.35f, 0.9f), panel.transform); _bannerRect = _bannerBg.rectTransform;
             _bannerStripe = Img("Stripe", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(16, 92), Color.white, _bannerBg.transform);
-            _banner = Txt("BannerText", new Vector2(0.5f, 0.5f), new Vector2(0, 12), new Vector2(400, 56), 34, Color.white, _bannerBg.transform); _banner.fontStyle = FontStyles.Bold; _banner.textWrappingMode = TextWrappingModes.Normal;
+            _banner = Txt("BannerText", new Vector2(0.5f, 0.5f), new Vector2(0, 12), new Vector2(400, 56), 34, Color.white, _bannerBg.transform); _banner.fontStyle = FontStyles.Bold; _banner.textWrappingMode = TextWrappingModes.NoWrap; _banner.enableAutoSizing = true; _banner.fontSizeMin = 14; _banner.fontSizeMax = 34; // one line, shrinks for long team names so it never runs into the player name
             _bannerSub = Txt("BannerSub", new Vector2(0.5f, 0.5f), new Vector2(0, -26), new Vector2(400, 30), 24, new Color(1, 1, 1, 0.85f), _bannerBg.transform);
             SetBanner(null);
 

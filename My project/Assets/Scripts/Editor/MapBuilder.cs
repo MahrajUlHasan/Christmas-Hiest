@@ -113,8 +113,7 @@ namespace Heist.EditorTools
             cam.backgroundColor = new Color(0.68f, 0.78f, 0.91f); cam.clearFlags = CameraClearFlags.SolidColor; // pale winter sky
             cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
             cam.rect = new Rect(0, 0, 0.76f, 1f); // right ~24% of the screen belongs to the HUD side panel
-            var pp = cam.gameObject.AddComponent<PixelPerfectCamera>();
-            pp.assetsPPU = 16; pp.refResolutionX = W * 16; pp.refResolutionY = H * 16; pp.cropFrame = PixelPerfectCamera.CropFrame.None;
+            cam.gameObject.AddComponent<CameraFit>(); // scales the map to fill its area at any window size (Pixel Perfect only does whole-number zoom)
 
             var grid = new GameObject("Grid").AddComponent<Grid>();
             var floor = NewTilemap(grid, "Floor", -20, null);
