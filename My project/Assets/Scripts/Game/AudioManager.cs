@@ -23,6 +23,10 @@ namespace Heist
         void Awake()
         {
             Instance = this; DontDestroyOnLoad(gameObject);
+            // Scenes are built in code and their cameras have no AudioListener, so nothing was audible.
+            // The manager survives scene loads, so one listener here covers lobby and every map.
+            if (FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Length == 0) gameObject.AddComponent<AudioListener>();
+            AudioListener.volume = 1f;
             _music = gameObject.AddComponent<AudioSource>(); _music.loop = true; _music.volume = musicVolume;
             _sfx = gameObject.AddComponent<AudioSource>(); _sfx.volume = sfxVolume;
         }

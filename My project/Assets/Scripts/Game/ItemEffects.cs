@@ -20,7 +20,7 @@ namespace Heist
                 case "tinsel_shield": st.Add(StatusKind.shielded, 6f); break;
                 case "mistletoe_trap": AreaEffect.Spawn(user, user.transform.position, 0.6f, 20f, "mistletoe_trap", (p) => { p.GetComponent<PlayerStatus>().Add(StatusKind.frozen, 2f); mm?.Drop(p); mm?.RaiseEvent("freeze", $"{p.playerName} stepped on {user.playerName}'s mistletoe trap!"); }, continuous: false, armDelay: 0.5f, hidden: true); break;
                 case "coal": Projectile.Fire(user, aim, "coal", 18f, 12f, hit => { hit.GetComponent<PlayerStatus>().Add(StatusKind.reversed, 3f); mm?.RaiseEvent("stun", $"{hit.playerName} got coal. Naughty!"); }); break;
-                case "reindeer_bell": if (mm != null) foreach (var p in mm.Team(user.teamId)) p.GetComponent<PlayerStatus>().Add(StatusKind.sped, 5f); break;
+                case "reindeer_bell": if (mm != null) foreach (var p in mm.Team(user.teamId)) { p.GetComponent<PlayerStatus>().Add(StatusKind.sped, 5f); Fx.Burst(p.transform.position + Vector3.up, new Color(1f, 0.85f, 0.3f), 8, 2.5f); } break;
                 case "santa_sack": if (user.Carrying) st.Add(StatusKind.sacked, 3f); break;
             }
         }
@@ -42,6 +42,8 @@ namespace Heist
             if (vst.Has(StatusKind.shielded)) { vst.Remove(StatusKind.shielded); user.Knockback(-aim, 2f); mm.RaiseEvent("shield_block", $"{best.playerName}'s shield snapped {user.playerName}'s candy cane!"); return; }
             best.PullTo((Vector2)user.transform.position + aim * 0.7f);
             mm.RaiseEvent("item_use", $"{user.playerName} hooked {best.playerName}!");
+            // 0.7 u is just outside the two 0.3 u foot colliders, so the pull alone never triggered a collision steal.
+            mm.OnPlayersTouch(user, best);
         }
     }
 
