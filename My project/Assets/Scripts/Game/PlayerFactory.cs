@@ -20,12 +20,13 @@ namespace Heist
             var label = go.GetComponentInChildren<TMPro.TextMeshPro>();
             if (label != null)
             {
+                // big black bold name with a white outline — readable across the whole map
                 label.text = name;
-                label.fontSize = 2.4f;
+                label.fontSize = 3.6f;
                 label.fontStyle = TMPro.FontStyles.Bold;
-                label.color = TeamInfo.Color(teamId);
-                label.outlineWidth = 0.35f;
-                label.outlineColor = new Color(0f, 0f, 0f, 0.9f);
+                label.color = Color.black;
+                label.outlineWidth = 0.45f;
+                label.outlineColor = new Color(1f, 1f, 1f, 0.9f);
             }
             ElevationLayers.Set(pc, 0);
             return pc;
