@@ -18,7 +18,15 @@ namespace Heist
             var anim = go.GetComponentInChildren<SpriteAnimator>();
             anim.SetSheet(sheet);
             var label = go.GetComponentInChildren<TMPro.TextMeshPro>();
-            if (label != null) label.text = name;
+            if (label != null)
+            {
+                label.text = name;
+                label.fontSize = 2.4f;
+                label.fontStyle = TMPro.FontStyles.Bold;
+                label.color = TeamInfo.Color(teamId);
+                label.outlineWidth = 0.35f;
+                label.outlineColor = new Color(0f, 0f, 0f, 0.9f);
+            }
             ElevationLayers.Set(pc, 0);
             return pc;
         }
